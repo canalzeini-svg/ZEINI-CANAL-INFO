@@ -1,12 +1,11 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { subscribers } from "@/db/schema";
-import { countSubscribers, ensureSeeded } from "@/lib/data";
+import { countSubscribers, describeError, ensureSeeded } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  await ensureSeeded();
   let body: unknown;
   try {
     body = await request.json();
@@ -25,11 +24,19 @@ export async function POST(request: Request) {
     );
   }
 
-  await db.insert(subscribers).values({ email, locale }).onConflictDoNothing();
-
-  return NextResponse.json({
-    ok: true,
-    message: "Inscription confirmée au bulletin quotidien de ZEINI CANAL INFO !",
-    subscriberCount: await countSubscribers(),
-  });
+  try {
+    await ensureSeeded();
+    await db.insert(subscribers).values({ email, locale }).onConflictDoNothing();
+    return NextResponse.json({
+      ok: true,
+      message: "Inscription confirmée au bulletin quotidien de ZEINI CANAL INFO !",
+      subscriberCount: await countSubscribers(),
+    });
+  } catch (error) {
+    console.error("[zeini] newsletter:", describeError(error));
+    return NextResponse.json(
+      { ok: false, error: "Inscription momentanément indisponible. Réessayez plus tard." },
+      { status: 503 },
+    );
+  }
 }

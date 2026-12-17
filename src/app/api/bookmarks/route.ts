@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { bookmarks } from "@/db/schema";
-import { ensureSeeded } from "@/lib/data";
+import { describeError, ensureSeeded, listBookmarks } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
 
@@ -11,25 +11,28 @@ function readDeviceKey(value: string | null) {
   return value.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
 }
 
-async function listForDevice(deviceKey: string) {
-  const rows = await db
-    .select({ articleId: bookmarks.articleId })
-    .from(bookmarks)
-    .where(eq(bookmarks.deviceKey, deviceKey));
-  return rows.map((row) => row.articleId);
+function unavailable(error: unknown) {
+  console.error("[zeini] bookmarks:", describeError(error));
+  return NextResponse.json(
+    { ok: false, error: "Service des favoris temporairement indisponible." },
+    { status: 503 },
+  );
 }
 
 export async function GET(request: Request) {
-  await ensureSeeded();
   const deviceKey = readDeviceKey(new URL(request.url).searchParams.get("deviceKey"));
   if (!deviceKey) {
     return NextResponse.json({ ok: true, articleIds: [] });
   }
-  return NextResponse.json({ ok: true, articleIds: await listForDevice(deviceKey) });
+  try {
+    await ensureSeeded();
+    return NextResponse.json({ ok: true, articleIds: await listBookmarks(deviceKey) });
+  } catch (error) {
+    return unavailable(error);
+  }
 }
 
 export async function POST(request: Request) {
-  await ensureSeeded();
   let body: unknown;
   try {
     body = await request.json();
@@ -45,13 +48,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Paramètres manquants." }, { status: 400 });
   }
 
-  if (payload.saved) {
-    await db.insert(bookmarks).values({ deviceKey, articleId }).onConflictDoNothing();
-  } else {
-    await db
-      .delete(bookmarks)
-      .where(and(eq(bookmarks.deviceKey, deviceKey), eq(bookmarks.articleId, articleId)));
+  try {
+    await ensureSeeded();
+    if (payload.saved) {
+      await db.insert(bookmarks).values({ deviceKey, articleId }).onConflictDoNothing();
+    } else {
+      await db
+        .delete(bookmarks)
+        .where(and(eq(bookmarks.deviceKey, deviceKey), eq(bookmarks.articleId, articleId)));
+    }
+    return NextResponse.json({ ok: true, articleIds: await listBookmarks(deviceKey) });
+  } catch (error) {
+    return unavailable(error);
   }
-
-  return NextResponse.json({ ok: true, articleIds: await listForDevice(deviceKey) });
 }

@@ -1,12 +1,11 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { tips } from "@/db/schema";
-import { ensureSeeded } from "@/lib/data";
+import { describeError, ensureSeeded } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  await ensureSeeded();
   let body: unknown;
   try {
     body = await request.json();
@@ -26,14 +25,23 @@ export async function POST(request: Request) {
     );
   }
 
-  const [row] = await db
-    .insert(tips)
-    .values({ name, location, message: message.slice(0, 4000) })
-    .returning({ id: tips.id });
+  try {
+    await ensureSeeded();
+    const [row] = await db
+      .insert(tips)
+      .values({ name, location, message: message.slice(0, 4000) })
+      .returning({ id: tips.id });
 
-  return NextResponse.json({
-    ok: true,
-    id: row?.id,
-    message: "Votre témoignage a bien été transmis à ZEINI CANAL INFO.",
-  });
+    return NextResponse.json({
+      ok: true,
+      id: row?.id,
+      message: "Votre témoignage a bien été transmis à ZEINI CANAL INFO.",
+    });
+  } catch (error) {
+    console.error("[zeini] tips:", describeError(error));
+    return NextResponse.json(
+      { ok: false, error: "Envoi momentanément indisponible. Réessayez plus tard." },
+      { status: 503 },
+    );
+  }
 }

@@ -52,6 +52,7 @@ export type SiteData = {
   listeners: number;
   subscriberCount: number;
   radioOnAir?: boolean;
+  onAir?: boolean;
 };
 
 export const RUBRICS = [

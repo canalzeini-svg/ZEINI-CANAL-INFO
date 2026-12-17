@@ -11,16 +11,12 @@ import {
   tickerItems,
 } from "@/db/schema";
 import { ARTICLES, BROADCASTS, SCHEDULE, TICKER } from "@/lib/seed-data";
+import type { ArticleRow, SiteData } from "@/lib/site-types";
 
-export type SiteData = {
-  articles: (typeof articles.$inferSelect)[];
-  broadcasts: (typeof broadcasts.$inferSelect)[];
-  ticker: (typeof tickerItems.$inferSelect)[];
-  schedule: (typeof scheduleItems.$inferSelect)[];
-  listeners: number;
-  onAir: boolean;
-  subscriberCount: number;
-};
+/** Source des données affichées : la base D1, ou le contenu intégré en secours. */
+export type DataSource = "d1" | "seed";
+
+export type SiteDataPayload = SiteData & { source: DataSource };
 
 let seedPromise: Promise<void> | null = null;
 
@@ -62,62 +58,97 @@ export async function countSubscribers() {
   return countTable(subscribers);
 }
 
-export async function getSiteData(): Promise<SiteData> {
-  await ensureSeeded();
-
-  const [articleRows, broadcastRows, tickerRows, scheduleRows, radioRows, subscriberCount] =
-    await Promise.all([
-      db.select().from(articles).orderBy(asc(articles.publishedOrder)),
-      db.select().from(broadcasts).orderBy(asc(broadcasts.sortOrder)),
-      db.select().from(tickerItems).orderBy(asc(tickerItems.sortOrder)),
-      db.select().from(scheduleItems).orderBy(asc(scheduleItems.sortOrder)),
-      db.select().from(radioState).limit(1),
-      countSubscribers(),
-    ]);
-
-  const radio = radioRows[0];
-
+/** Contenu intégré utilisé quand D1 est indisponible. */
+function seedSiteData(): SiteDataPayload {
   return {
-    articles: articleRows,
-    broadcasts: broadcastRows,
-    ticker: tickerRows,
-    schedule: scheduleRows,
-    listeners: radio?.listeners ?? 4820,
-    onAir: radio?.isOnAir ?? true,
-    subscriberCount,
+    articles: ARTICLES.map((article) => ({ ...article, views: 0 })) as ArticleRow[],
+    broadcasts: BROADCASTS,
+    ticker: TICKER.map((item, index) => ({ id: index + 1, ...item })),
+    schedule: SCHEDULE.map((item, index) => ({ id: index + 1, ...item })),
+    listeners: 4820,
+    onAir: true,
+    subscriberCount: 0,
+    source: "seed",
   };
 }
 
-export async function getArticle(id: string) {
-  await ensureSeeded();
-  const rows = await db.select().from(articles).where(eq(articles.id, id)).limit(1);
-  return rows[0] ?? null;
+export function describeError(error: unknown) {
+  return error instanceof Error ? error.message : "erreur inconnue";
+}
+
+export async function getSiteData(): Promise<SiteDataPayload> {
+  try {
+    await ensureSeeded();
+    const [articleRows, broadcastRows, tickerRows, scheduleRows, radioRows, subscriberCount] =
+      await Promise.all([
+        db.select().from(articles).orderBy(asc(articles.publishedOrder)),
+        db.select().from(broadcasts).orderBy(asc(broadcasts.sortOrder)),
+        db.select().from(tickerItems).orderBy(asc(tickerItems.sortOrder)),
+        db.select().from(scheduleItems).orderBy(asc(scheduleItems.sortOrder)),
+        db.select().from(radioState).limit(1),
+        countSubscribers(),
+      ]);
+
+    const radio = radioRows[0];
+    return {
+      articles: articleRows,
+      broadcasts: broadcastRows,
+      ticker: tickerRows,
+      schedule: scheduleRows,
+      listeners: radio?.listeners ?? 4820,
+      onAir: radio?.isOnAir ?? true,
+      subscriberCount,
+      source: "d1",
+    };
+  } catch (error) {
+    console.error("[zeini] D1 indisponible, contenu intégré utilisé :", describeError(error));
+    return seedSiteData();
+  }
+}
+
+export async function getArticle(id: string): Promise<ArticleRow | null> {
+  try {
+    await ensureSeeded();
+    const rows = await db.select().from(articles).where(eq(articles.id, id)).limit(1);
+    return (rows[0] as ArticleRow | undefined) ?? null;
+  } catch (error) {
+    console.error("[zeini] lecture article en secours :", describeError(error));
+    const found = ARTICLES.find((article) => article.id === id);
+    return found ? ({ ...found, views: 0 } as ArticleRow) : null;
+  }
 }
 
 export async function registerView(id: string) {
-  const rows = await db
-    .update(articles)
-    .set({ views: sql`${articles.views} + 1` })
-    .where(eq(articles.id, id))
-    .returning({ views: articles.views });
-  return rows[0]?.views ?? 0;
+  try {
+    const rows = await db
+      .update(articles)
+      .set({ views: sql`${articles.views} + 1` })
+      .where(eq(articles.id, id))
+      .returning({ views: articles.views });
+    return rows[0]?.views ?? 0;
+  } catch {
+    return 0;
+  }
 }
 
-export async function getBookmarks(deviceKey: string) {
-  if (!deviceKey) return [];
+export async function getRadioSnapshot() {
+  try {
+    await ensureSeeded();
+    const rows = await db.select().from(radioState).limit(1);
+    const row = rows[0];
+    return {
+      onAir: row?.isOnAir ?? true,
+      listeners: row?.listeners ?? 4820,
+    };
+  } catch {
+    return { onAir: true, listeners: 4820 };
+  }
+}
+
+export async function listBookmarks(deviceKey: string) {
   const rows = await db
     .select({ articleId: bookmarks.articleId })
     .from(bookmarks)
     .where(eq(bookmarks.deviceKey, deviceKey));
   return rows.map((row) => row.articleId);
-}
-
-export async function getRadioSnapshot() {
-  await ensureSeeded();
-  const rows = await db.select().from(radioState).limit(1);
-  const row = rows[0];
-  return {
-    onAir: row?.isOnAir ?? true,
-    listeners: row?.listeners ?? 4820,
-  };
 }
