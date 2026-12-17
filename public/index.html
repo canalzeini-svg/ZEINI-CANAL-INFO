@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#062A4E" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="ZEINI INFO" />
+  <title>ZEINI CANAL INFO — J'ai une nation qui m'attend</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; -webkit-tap-highlight-color: transparent; }
+    body { font-family: 'Montserrat', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #F5F5F5; color: #062A4E; line-height: 1.5; padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+    @media (min-width: 768px) { body { padding-bottom: 0; } }
+    button, input, textarea { font-family: inherit; }
+    img, svg { max-width: 100%; display: block; }
+    a { color: inherit; }
+    .container { max-width: 1240px; margin: 0 auto; padding: 0 14px; }
+    @media (min-width: 640px) { .container { padding: 0 24px; } }
+    .top-bar { background: #062A4E; color: #FFFFFF; font-size: 11px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+    .top-bar-inner { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; }
+    .top-date { color: #BAE6FD; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-motto { display: none; color: #E2E8F0; font-weight: 500; }
+    @media (min-width: 860px) { .top-motto { display: inline; } }
+    .top-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .radio-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: none; background: rgba(255,255,255,0.12); color: #FFFFFF; font-size: 11px; font-weight: 700; cursor: pointer; }
+    .radio-pill.active { background: #029BE0; }
+    .lang-group { display: inline-flex; background: rgba(255,255,255,0.1); border-radius: 999px; padding: 2px; }
+    .lang-btn { border: none; background: transparent; color: #CBD5E1; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px; cursor: pointer; }
+    .lang-btn.active { background: #029BE0; color: #FFFFFF; }
+    .site-header { position: sticky; top: 0; z-index: 40; background: rgba(245,245,245,0.96); backdrop-filter: blur(10px); border-bottom: 1px solid #E2E8F0; }
+    .header-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; }
+    .logo-header { height: 56px; width: auto; display: block; }
+    @media (min-width: 640px) { .logo-header { height: 78px; } }
+    @media (min-width: 1024px) { .logo-header { height: 92px; } }
+    .desktop-nav { display: none; align-items: center; gap: 4px; }
+    @media (min-width: 1140px) { .desktop-nav { display: flex; } }
+    .nav-btn { border: none; background: transparent; color: #062A4E; font-size: 13px; font-weight: 700; padding: 8px 12px; border-radius: 10px; cursor: pointer; }
+    .nav-btn:hover { background: #FFFFFF; color: #077EC0; }
+    .header-controls { display: flex; align-items: center; gap: 8px; }
+    .search-box { display: none; align-items: center; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 12px; padding: 6px 10px; }
+    @media (min-width: 768px) { .search-box { display: flex; } }
+    .search-box input { border: none; outline: none; background: transparent; color: #062A4E; font-size: 12px; font-weight: 500; width: 150px; }
+    .fav-header-btn { display: none; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 12px; border: 1px solid #CBD5E1; background: #FFFFFF; color: #062A4E; font-size: 12px; font-weight: 700; cursor: pointer; }
+    @media (min-width: 640px) { .fav-header-btn { display: inline-flex; } }
+    .fav-header-btn.active { background: #062A4E; color: #FFFFFF; border-color: #062A4E; }
+    .live-cta { display: inline-flex; align-items: center; gap: 7px; padding: 9px 14px; border-radius: 12px; border: none; background: linear-gradient(90deg, #029BE0, #0B5C98); color: #FFFFFF; font-size: 12px; font-weight: 800; cursor: pointer; box-shadow: 0 4px 12px rgba(2,155,224,0.28); text-decoration: none; }
+    .pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: #FFFFFF; animation: pulseAnim 1.3s infinite; display: inline-block; }
+    @keyframes pulseAnim { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.45); opacity: 0.45; } }
+    .menu-toggle { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 11px; border: 1px solid #CBD5E1; background: #FFFFFF; color: #062A4E; font-size: 18px; font-weight: 700; cursor: pointer; }
+    @media (min-width: 1140px) { .menu-toggle { display: none; } }
+    .mobile-drawer { display: none; padding: 12px 0; border-top: 1px solid #E2E8F0; }
+    .mobile-drawer.open { display: block; }
+    .mobile-search { display: flex; align-items: center; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 12px; padding: 9px 12px; margin-bottom: 10px; }
+    .mobile-search input { border: none; outline: none; width: 100%; font-size: 13px; color: #062A4E; }
+    .mobile-nav-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .mobile-nav-grid button { text-align: left; padding: 10px 12px; border-radius: 11px; border: 1px solid #E2E8F0; background: #FFFFFF; color: #062A4E; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .ticker-bar { background: #FFFFFF; border-bottom: 1px solid #E2E8F0; height: 38px; display: flex; align-items: center; overflow: hidden; }
+    .ticker-inner { display: flex; align-items: center; width: 100%; overflow: hidden; }
+    .ticker-label-wrap { display: flex; align-items: center; gap: 6px; padding-right: 10px; margin-right: 10px; border-right: 1px solid #E2E8F0; background: #FFFFFF; z-index: 2; flex-shrink: 0; }
+    .ticker-flash { background: #062A4E; color: #FFFFFF; font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 5px; letter-spacing: 0.05em; }
+    .ticker-pause { border: none; background: transparent; color: #64748B; cursor: pointer; font-size: 12px; padding: 2px 4px; }
+    .ticker-viewport { overflow: hidden; flex: 1; }
+    .ticker-track { display: flex; width: max-content; gap: 36px; animation: tickerMove 42s linear infinite; }
+    .ticker-track.paused { animation-play-state: paused; }
+    @keyframes tickerMove { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
+    .ticker-item { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 12px; }
+    .ticker-badge { padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 800; background: rgba(2,155,224,0.12); color: #077EC0; }
+    .ticker-badge.urgent { background: #FEE2E2; color: #B91C1C; }
+    .ticker-text { font-weight: 600; color: #062A4E; }
+    .lang-banner { display: none; background: rgba(2,155,224,0.11); border-bottom: 1px solid rgba(2,155,224,0.25); padding: 8px 0; font-size: 12px; font-weight: 600; }
+    .lang-banner.show { display: block; }
+    .lang-banner-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .link-btn { border: none; background: transparent; color: #077EC0; font-weight: 700; font-size: 12px; cursor: pointer; }
+    .hero-section { padding: 20px 0 34px; }
+    .hero-grid { display: grid; grid-template-columns: 1fr; gap: 22px; align-items: start; }
+    @media (min-width: 1024px) { .hero-grid { grid-template-columns: 2fr 1fr; } }
+    .player-card { background: #FFFFFF; border-radius: 18px; border: 1px solid #E2E8F0; overflow: hidden; box-shadow: 0 2px 8px rgba(6,42,78,0.05); }
+    .player-top { background: #062A4E; color: #FFFFFF; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .live-pill { display: inline-flex; align-items: center; gap: 6px; background: #DC2626; color: #FFFFFF; font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 6px; text-transform: uppercase; }
+    .player-show { font-size: 12px; font-weight: 700; color: #BAE6FD; }
+    .player-viewers { font-size: 11px; color: #E2E8F0; }
+    .player-screen { position: relative; aspect-ratio: 16 / 10; background: linear-gradient(135deg, #041C35, #062A4E); overflow: hidden; }
+    @media (min-width: 640px) { .player-screen { aspect-ratio: 16 / 9; } }
+    .player-screen img.main-thumb { width: 100%; height: 100%; object-fit: cover; filter: brightness(0.9); transition: transform 0.6s ease; }
+    .player-screen.playing img.main-thumb { transform: scale(1.04); }
+    .player-vignette { position: absolute; inset: 0; background: linear-gradient(to top, rgba(4,28,53,0.92), rgba(4,28,53,0.2), rgba(0,0,0,0.3)); }
+    .tv-bug { position: absolute; top: 10px; right: 10px; z-index: 5; background: #F5F5F5; border-radius: 8px; overflow: hidden; border: 1px solid rgba(255,255,255,0.65); box-shadow: 0 6px 16px rgba(0,0,0,0.28); }
+    .logo-tv-bug { width: 82px; height: auto; display: block; }
+    @media (min-width: 640px) { .logo-tv-bug { width: 124px; } }
+    .canal-badge { position: absolute; top: 10px; left: 10px; z-index: 5; background: rgba(6,42,78,0.9); color: #FFFFFF; font-size: 10px; font-weight: 700; padding: 5px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.15); }
+    .play-overlay-btn { position: absolute; inset: 0; z-index: 4; border: none; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    .play-circle { width: 60px; height: 60px; border-radius: 50%; background: linear-gradient(90deg, #029BE0, #0B5C98); color: #FFFFFF; border: 2px solid #FFFFFF; font-size: 22px; display: flex; align-items: center; justify-content: center; box-shadow: 0 12px 28px rgba(0,0,0,0.4); transition: opacity 0.25s ease; }
+    .player-screen.playing .play-circle { opacity: 0.15; }
+    .player-screen:hover .play-circle { opacity: 1; }
+    .synthe-desktop { display: none; position: absolute; bottom: 48px; left: 18px; right: 18px; z-index: 5; background: rgba(255,255,255,0.95); border-left: 4px solid #029BE0; border-radius: 0 10px 10px 0; padding: 10px 16px; pointer-events: none; }
+    @media (min-width: 640px) { .synthe-desktop { display: block; } }
+    .synthe-kicker { font-size: 11px; font-weight: 800; text-transform: uppercase; color: #077EC0; }
+    .synthe-title { font-size: 16px; font-weight: 800; color: #062A4E; margin-top: 2px; }
+    .synthe-mobile { background: #F8FAFC; border-left: 4px solid #029BE0; padding: 12px 14px; border-bottom: 1px solid #E2E8F0; }
+    @media (min-width: 640px) { .synthe-mobile { display: none; } }
+    .player-controls { position: absolute; bottom: 0; left: 0; right: 0; z-index: 6; background: rgba(4,28,53,0.95); padding: 8px 12px; display: flex; align-items: center; gap: 10px; color: #FFFFFF; }
+    .ctrl-btn { border: none; background: transparent; color: #FFFFFF; font-size: 13px; cursor: pointer; padding: 2px 4px; }
+    .scrubber { flex: 1; height: 6px; background: rgba(255,255,255,0.22); border-radius: 999px; overflow: hidden; }
+    .scrubber-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #029BE0, #38BDF8); }
+    .player-summary-box { padding: 16px; border-bottom: 1px solid #F1F5F9; }
+    .player-summary { font-size: 13px; color: #334155; }
+    .keypoints-grid { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 12px; }
+    @media (min-width: 768px) { .keypoints-grid { grid-template-columns: repeat(3, 1fr); } }
+    .kp-item { background: #F5F5F5; border-radius: 9px; padding: 9px 11px; font-size: 12px; font-weight: 600; color: #062A4E; }
+    .vid-strip-wrap { padding: 14px 16px; background: #F8FAFC; }
+    .vid-strip-label { font-size: 11px; font-weight: 800; text-transform: uppercase; color: #64748B; margin-bottom: 10px; }
+    .vid-strip { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; }
+    @media (min-width: 640px) { .vid-strip { display: grid; grid-template-columns: repeat(2, 1fr); overflow: visible; } }
+    @media (min-width: 1024px) { .vid-strip { grid-template-columns: repeat(4, 1fr); } }
+    .vid-card { flex-shrink: 0; width: 225px; text-align: left; background: #FFFFFF; color: #062A4E; border: 1px solid #E2E8F0; border-radius: 12px; padding: 9px; cursor: pointer; }
+    @media (min-width: 640px) { .vid-card { width: auto; } }
+    .vid-card.active { background: #062A4E; color: #FFFFFF; border-color: #062A4E; }
+    .vid-thumb { position: relative; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; margin-bottom: 7px; background: #041C35; }
+    .vid-thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .vid-dur { position: absolute; bottom: 5px; right: 5px; background: rgba(6,42,78,0.9); color: #FFFFFF; font-size: 9px; font-weight: 800; padding: 2px 5px; border-radius: 4px; }
+    .vid-dur.live { background: #DC2626; }
+    .vid-show { font-size: 10px; font-weight: 800; color: #077EC0; text-transform: uppercase; }
+    .vid-card.active .vid-show { color: #7DD3FC; }
+    .vid-name { font-size: 11.5px; font-weight: 700; line-height: 1.35; margin-top: 3px; }
+    .sidebar { display: flex; flex-direction: column; gap: 18px; }
+    .brand-side-card { background: #F5F5F5; border: 1px solid #E2E8F0; border-radius: 18px; padding: 14px; text-align: center; }
+    .brand-side-logo { max-width: 220px; margin: 0 auto; border-radius: 12px; overflow: hidden; }
+    .brand-side-foot { margin-top: 10px; padding-top: 10px; border-top: 1px solid #E2E8F0; display: flex; justify-content: space-between; gap: 6px; font-size: 12px; font-weight: 700; }
+    .wire-card { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 18px; overflow: hidden; }
+    .wire-head { background: #062A4E; color: #FFFFFF; padding: 12px 16px; display: flex; justify-content: space-between; font-size: 12px; font-weight: 800; }
+    .wire-item { padding: 13px 16px; border-bottom: 1px solid #F1F5F9; }
+    .wire-item:last-child { border-bottom: none; }
+    .wire-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+    .wire-time { font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 4px; background: rgba(2,155,224,0.12); color: #077EC0; }
+    .wire-time.urgent { background: #DC2626; color: #FFFFFF; }
+    .wire-tag { font-size: 10.5px; font-weight: 700; color: #64748B; }
+    .wire-desc { font-size: 12.5px; font-weight: 600; color: #062A4E; line-height: 1.4; }
+    .news-section { background: #FFFFFF; border-top: 1px solid #E2E8F0; border-bottom: 1px solid #E2E8F0; padding: 40px 0; }
+    .sec-header { display: flex; flex-direction: column; gap: 14px; margin-bottom: 24px; }
+    @media (min-width: 768px) { .sec-header { flex-direction: row; align-items: flex-end; justify-content: space-between; } }
+    .sec-kicker { font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #077EC0; }
+    .sec-title { font-size: 22px; font-weight: 800; color: #062A4E; margin-top: 4px; }
+    @media (min-width: 640px) { .sec-title { font-size: 28px; } }
+    .rubric-pills { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+    .pill-btn { flex-shrink: 0; padding: 7px 14px; border-radius: 999px; border: none; background: #F5F5F5; color: #062A4E; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .pill-btn.active { background: #062A4E; color: #FFFFFF; }
+    .lead-article { display: grid; grid-template-columns: 1fr; border-radius: 18px; overflow: hidden; border: 1px solid #E2E8F0; background: #F5F5F5; margin-bottom: 24px; cursor: pointer; }
+    @media (min-width: 1024px) { .lead-article { grid-template-columns: 7fr 5fr; } }
+    .lead-img-wrap { position: relative; min-height: 220px; background: #062A4E; }
+    .lead-img-wrap img { width: 100%; height: 100%; object-fit: cover; }
+    .badge-une { position: absolute; top: 12px; left: 12px; background: rgba(6,42,78,0.92); color: #FFFFFF; font-size: 11px; font-weight: 800; padding: 4px 12px; border-radius: 999px; }
+    .lead-body { padding: 20px; display: flex; flex-direction: column; justify-content: space-between; }
+    @media (min-width: 640px) { .lead-body { padding: 28px; } }
+    .art-meta { font-size: 11px; font-weight: 600; color: #64748B; margin-bottom: 8px; }
+    .lead-title { font-size: 19px; font-weight: 800; color: #062A4E; line-height: 1.3; }
+    @media (min-width: 640px) { .lead-title { font-size: 23px; } }
+    .lead-sub { font-size: 13px; color: #334155; margin-top: 10px; line-height: 1.55; }
+    .lead-foot { margin-top: 18px; padding-top: 14px; border-top: 1px solid #CBD5E1; display: flex; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 700; }
+    .read-link { color: #077EC0; font-weight: 800; }
+    .articles-grid { display: grid; grid-template-columns: 1fr; gap: 18px; }
+    @media (min-width: 768px) { .articles-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (min-width: 1024px) { .articles-grid { grid-template-columns: repeat(3, 1fr); } }
+    .art-card { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; }
+    .art-img-wrap { position: relative; aspect-ratio: 16 / 10; background: #062A4E; overflow: hidden; }
+    .art-img-wrap img { width: 100%; height: 100%; object-fit: cover; }
+    .art-rubric { position: absolute; top: 10px; left: 10px; background: rgba(6,42,78,0.9); color: #FFFFFF; font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 6px; text-transform: uppercase; }
+    .bookmark-btn { position: absolute; top: 10px; right: 10px; width: 32px; height: 32px; border-radius: 50%; border: none; background: rgba(255,255,255,0.92); color: #062A4E; font-size: 15px; cursor: pointer; }
+    .bookmark-btn.saved { background: #029BE0; color: #FFFFFF; }
+    .art-content { padding: 16px; }
+    .art-title { font-size: 15.5px; font-weight: 800; color: #062A4E; line-height: 1.35; }
+    .art-sub { font-size: 12px; color: #475569; margin-top: 8px; line-height: 1.5; }
+    .art-footer { padding: 12px 16px; background: #F8FAFC; border-top: 1px solid #F1F5F9; display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; color: #475569; }
+    .empty-state { background: #F5F5F5; padding: 32px; border-radius: 16px; text-align: center; }
+    .schedule-sec { padding: 40px 0; }
+    .schedule-box { background: #062A4E; color: #FFFFFF; border-radius: 24px; padding: 24px 18px; }
+    @media (min-width: 640px) { .schedule-box { padding: 36px; } }
+    .schedule-grid { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 22px; }
+    @media (min-width: 768px) { .schedule-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (min-width: 1024px) { .schedule-grid { grid-template-columns: repeat(3, 1fr); } }
+    .schedule-card { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); border-radius: 16px; padding: 15px; }
+    .schedule-time { display: inline-block; background: #029BE0; color: #FFFFFF; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 6px; }
+    .schedule-title { font-size: 15px; font-weight: 800; margin-top: 10px; }
+    .schedule-format { font-size: 12px; color: #BAE6FD; margin-top: 4px; }
+    .logo-sec { background: #FFFFFF; border-top: 1px solid #E2E8F0; border-bottom: 1px solid #E2E8F0; padding: 44px 0; }
+    .logo-grid { display: grid; grid-template-columns: 1fr; gap: 28px; align-items: center; }
+    @media (min-width: 1024px) { .logo-grid { grid-template-columns: 1fr 1fr; gap: 44px; } }
+    .logo-frame { max-width: 430px; margin: 0 auto; border-radius: 18px; overflow: hidden; border: 1px solid #E2E8F0; background: #F5F5F5; box-shadow: 0 6px 20px rgba(6,42,78,0.08); }
+    .logo-square { width: 100%; height: auto; display: block; }
+    .swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 16px 0; }
+    .swatch { background: #F5F5F5; border: 1px solid #E2E8F0; border-radius: 10px; padding: 10px; font-size: 11px; }
+    .dl-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    .btn-navy { padding: 12px 18px; border-radius: 12px; border: none; background: #062A4E; color: #FFFFFF; font-size: 12.5px; font-weight: 800; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+    .btn-light { padding: 12px 18px; border-radius: 12px; border: 1px solid #CBD5E1; background: #F5F5F5; color: #062A4E; font-size: 12.5px; font-weight: 800; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+    .redac-sec { padding: 42px 0; }
+    .redac-grid { display: grid; grid-template-columns: 1fr; gap: 22px; }
+    @media (min-width: 1024px) { .redac-grid { grid-template-columns: 1fr 1fr; } }
+    .form-card { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 18px; padding: 22px; }
+    .news-card-box { background: linear-gradient(135deg, #062A4E, #0B5C98); color: #FFFFFF; border-radius: 18px; padding: 22px; display: flex; flex-direction: column; justify-content: space-between; }
+    .field { width: 100%; padding: 11px 13px; border-radius: 11px; border: 1px solid #CBD5E1; background: #F5F5F5; color: #062A4E; font-size: 13px; margin-bottom: 10px; outline: none; }
+    .form-2col { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 640px) { .form-2col { grid-template-columns: 1fr 1fr; } }
+    .form-hint { font-size: 11.5px; font-weight: 600; color: #64748B; margin-top: 10px; line-height: 1.5; }
+    .site-footer { background: #041C35; color: #FFFFFF; padding: 40px 0; }
+    .footer-grid { display: grid; grid-template-columns: 1fr; gap: 26px; }
+    @media (min-width: 768px) { .footer-grid { grid-template-columns: 5fr 4fr 3fr 3fr; } }
+    .footer-logo-box { display: inline-block; background: #F5F5F5; padding: 8px; border-radius: 12px; margin-bottom: 12px; }
+    .logo-footer { height: 76px; width: auto; display: block; }
+    .footer-h { font-size: 11px; font-weight: 800; color: #029BE0; text-transform: uppercase; letter-spacing: 0.08em; }
+    .footer-links { list-style: none; margin-top: 10px; }
+    .footer-links li { margin-bottom: 8px; }
+    .footer-links button, .footer-links a { border: none; background: transparent; color: #CBD5E1; font-size: 13px; cursor: pointer; text-decoration: none; }
+    .footer-bottom { margin-top: 28px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,0.1); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; font-size: 12px; color: #94A3B8; }
+    .mobile-tabbar { position: fixed; bottom: 0; left: 0; right: 0; z-index: 45; background: rgba(255,255,255,0.97); backdrop-filter: blur(10px); border-top: 1px solid #CBD5E1; display: grid; grid-template-columns: repeat(5, 1fr); height: calc(56px + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); }
+    @media (min-width: 768px) { .mobile-tabbar { display: none; } }
+    .tab-btn { border: none; background: transparent; color: #062A4E; font-size: 10px; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; }
+    .tab-btn.active { color: #029BE0; font-weight: 800; }
+    .modal-backdrop { display: none; position: fixed; inset: 0; z-index: 60; background: rgba(4,28,53,0.78); backdrop-filter: blur(4px); align-items: flex-end; justify-content: center; }
+    @media (min-width: 640px) { .modal-backdrop { align-items: center; padding: 20px; } }
+    .modal-backdrop.open { display: flex; }
+    .modal-sheet { width: 100%; max-width: 760px; max-height: 93vh; overflow-y: auto; background: #FFFFFF; border-radius: 20px 20px 0 0; }
+    @media (min-width: 640px) { .modal-sheet { border-radius: 20px; } }
+    .modal-top { position: sticky; top: 0; z-index: 5; background: rgba(245,245,245,0.96); padding: 10px 16px; border-bottom: 1px solid #E2E8F0; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .logo-modal { height: 38px; width: auto; }
+    .modal-body { padding: 20px; }
+    @media (min-width: 640px) { .modal-body { padding: 30px; } }
+    .editorial-p { font-family: 'Newsreader', Georgia, serif; font-size: 18px; color: #1E293B; line-height: 1.7; margin-bottom: 16px; }
+    .toast { display: none; position: fixed; bottom: 72px; right: 16px; left: 16px; z-index: 70; background: #062A4E; color: #FFFFFF; padding: 12px 16px; border-radius: 12px; border: 1px solid #029BE0; font-size: 12px; font-weight: 700; box-shadow: 0 12px 28px rgba(0,0,0,0.3); }
+    @media (min-width: 640px) { .toast { left: auto; max-width: 360px; bottom: 20px; } }
+    .toast.show { display: block; }
+  </style>
+</head>
+<body>
+  <div class="top-bar">
+    <div class="container top-bar-inner">
+      <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+        <span id="zeiniDate" class="top-date">Édition Quotidienne en Continu</span>
+        <span class="top-motto">| ⵣⴰⵉⵏⵉ ⵢⴷⴰⴶ ⴰⵏ ⵀⴰⵐⴰⵏ • « J’ai une nation qui m’attend »</span>
+      </div>
+      <div class="top-actions">
+        <button type="button" id="radioBtn" class="radio-pill" data-action="radio">📻 Radio</button>
+        <div class="lang-group">
+          <button type="button" class="lang-btn active" data-lang="FR">FR</button>
+          <button type="button" class="lang-btn" data-lang="TMQ">ⵣ TMQ</button>
+          <button type="button" class="lang-btn" data-lang="AR">عربي</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <header class="site-header">
+    <div class="container">
+      <div class="header-row">
+        <a href="#top" data-logo="header" title="ZEINI CANAL INFO"></a>
+        <nav class="desktop-nav">
+          <button type="button" class="nav-btn" data-go="direct-une">À la Une</button>
+          <button type="button" class="nav-btn" data-go="actualites">Actualités &amp; Dossiers</button>
+          <button type="button" class="nav-btn" data-go="grille-tv">Grille TV</button>
+          <button type="button" class="nav-btn" data-go="logo-officiel">Logo Officiel</button>
+          <button type="button" class="nav-btn" data-go="redaction">Rédaction</button>
+        </nav>
+        <div class="header-controls">
+          <div class="search-box"><input type="text" id="desktopSearch" placeholder="Rechercher un sujet…" /></div>
+          <button type="button" id="favHeaderBtn" class="fav-header-btn" data-action="favs">★ Favoris (<span id="favCountTop">0</span>)</button>
+          <button type="button" class="live-cta" data-go="direct-une"><span class="pulse-dot"></span> DIRECT</button>
+          <button type="button" class="menu-toggle" data-action="menu" aria-label="Menu">☰</button>
+        </div>
+      </div>
+      <div id="mobileDrawer" class="mobile-drawer">
+        <div class="mobile-search"><input type="text" id="mobileSearch" placeholder="Rechercher dans les éditions…" /></div>
+        <div class="mobile-nav-grid">
+          <button type="button" data-go="direct-une">À la Une &amp; Direct</button>
+          <button type="button" data-go="actualites">Actualités &amp; Dossiers</button>
+          <button type="button" data-go="grille-tv">Grille des Programmes</button>
+          <button type="button" data-go="logo-officiel">Logo Original Officiel</button>
+          <button type="button" data-go="redaction">Rédaction &amp; Alertes</button>
+          <button type="button" data-action="favs">★ Mes Favoris</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="ticker-bar">
+    <div class="container ticker-inner">
+      <div class="ticker-label-wrap">
+        <span class="ticker-flash">FLASH</span>
+        <button type="button" id="tickerBtn" class="ticker-pause" data-action="ticker">⏸</button>
+      </div>
+      <div class="ticker-viewport"><div id="tickerTrack" class="ticker-track"></div></div>
+    </div>
+  </div>
+
+  <div id="langBanner" class="lang-banner">
+    <div class="container lang-banner-row">
+      <span id="langBannerText"></span>
+      <button type="button" class="link-btn" data-lang="FR">FR</button>
+    </div>
+  </div>
+
+  <main id="top">
+    <section id="direct-une" class="hero-section">
+      <div class="container hero-grid">
+        <div class="player-card">
+          <div class="player-top">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <span id="playerLivePill" class="live-pill"><span class="pulse-dot"></span> EN DIRECT</span>
+              <span id="playerShowName" class="player-show"></span>
+            </div>
+            <span id="playerViewers" class="player-viewers"></span>
+          </div>
+          <div id="playerScreen" class="player-screen">
+            <img id="playerThumb" class="main-thumb" src="" alt="" />
+            <div class="player-vignette"></div>
+            <div class="tv-bug" data-logo="tvbug"></div>
+            <div class="canal-badge">📡 CANAL OFFICIEL</div>
+            <button type="button" class="play-overlay-btn" data-action="play" aria-label="Lecture / Pause">
+              <span id="playCircleIcon" class="play-circle">▶</span>
+            </button>
+            <div class="synthe-desktop">
+              <div id="syntheKickerDesk" class="synthe-kicker"></div>
+              <h2 id="syntheTitleDesk" class="synthe-title"></h2>
+            </div>
+            <div class="player-controls">
+              <button type="button" id="ctrlPlayBtn" class="ctrl-btn" data-action="play">▶</button>
+              <div class="scrubber"><div class="scrubber-fill"></div></div>
+              <span id="ctrlDuration" style="font-size:11px;color:#BAE6FD;font-weight:700;"></span>
+              <button type="button" id="ctrlMuteBtn" class="ctrl-btn" data-action="mute">🔊</button>
+              <button type="button" class="ctrl-btn" data-action="copy">🔗</button>
+            </div>
+          </div>
+          <div class="synthe-mobile">
+            <div id="syntheKickerMob" class="synthe-kicker"></div>
+            <h2 id="syntheTitleMob" style="font-size:14px;font-weight:800;color:#062A4E;margin-top:3px;"></h2>
+          </div>
+          <div class="player-summary-box">
+            <p id="playerSummary" class="player-summary"></p>
+            <div id="playerKeypoints" class="keypoints-grid"></div>
+          </div>
+          <div class="vid-strip-wrap">
+            <div class="vid-strip-label">Sélectionner une édition vidéo sur ZEINI CANAL INFO</div>
+            <div id="vidStrip" class="vid-strip"></div>
+          </div>
+        </div>
+        <aside class="sidebar">
+          <div class="brand-side-card">
+            <div class="brand-side-logo" data-logo="square"></div>
+            <div class="brand-side-foot">
+              <span>🛡 Média Officiel Certifié</span>
+              <button type="button" class="link-btn" data-go="logo-officiel">Charte &amp; Logo HD →</button>
+            </div>
+          </div>
+          <div class="wire-card">
+            <div class="wire-head"><span>● FIL D’INFORMATION CONTINU</span><span style="color:#BAE6FD;">24h/24</span></div>
+            <div id="wireList"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="actualites" class="news-section">
+      <div class="container">
+        <div class="sec-header">
+          <div>
+            <div class="sec-kicker">📰 RÉDACTION ZEINI CANAL INFO</div>
+            <h2 class="sec-title">Actualités, Reportages &amp; Grands Dossiers</h2>
+          </div>
+          <div id="rubricPills" class="rubric-pills"></div>
+        </div>
+        <div id="articlesContainer"></div>
+      </div>
+    </section>
+
+    <section id="grille-tv" class="schedule-sec">
+      <div class="container">
+        <div class="schedule-box">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
+            <div>
+              <div style="font-size:11px;font-weight:800;color:#029BE0;letter-spacing:0.08em;">PROGRAMMATION QUOTIDIENNE (GMT / UTC+1)</div>
+              <h2 style="font-size:24px;font-weight:800;margin-top:4px;">Grille Antenne de ZEINI CANAL INFO</h2>
+            </div>
+            <button type="button" class="live-cta" data-go="direct-une">📺 Regarder le direct</button>
+          </div>
+          <div id="scheduleGrid" class="schedule-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="logo-officiel" class="logo-sec">
+      <div class="container logo-grid">
+        <div class="logo-frame" data-logo="official"></div>
+        <div>
+          <div class="sec-kicker">✨ IDENTITÉ VISUELLE OFFICIELLE INTACTE</div>
+          <h2 class="sec-title" style="margin-bottom:12px;">Logo Original de ZEINI CANAL INFO</h2>
+          <p style="font-size:14px;color:#334155;line-height:1.65;">
+            Conformément à la charte d’origine du média, l’emblème officiel de <strong>ZEINI CANAL INFO</strong> est intégré dans son intégralité stricte, sans aucune altération : le cercle bleu dégradé au triangle de lecture blanc arrondi, l’inscription supérieure en caractères Tifinagh (<strong>ⵣⴰⵉⵏⵉ ⵢⴷⴰⴶ ⴰⵏ ⵀⴰⵐⴰⵏ</strong>), le bloc typographique empilé <strong>ZEINI CANAL INFO</strong> et la devise fondatrice <em>« J’ai une nation qui m’attend »</em> sur son fond clair d’origine <code>#F5F5F5</code>.
+          </p>
+          <div class="swatches">
+            <div class="swatch"><strong>Bleu Marine</strong><br/><code>#062A4E</code></div>
+            <div class="swatch"><strong>Azur Antenne</strong><br/><code>#029BE0 → #0B5C98</code></div>
+            <div class="swatch"><strong>Fond Original</strong><br/><code>#F5F5F5</code></div>
+          </div>
+          <div class="dl-row">
+            <button type="button" class="btn-navy" data-action="dl-png">⬇ Télécharger PNG HD (1080×1080)</button>
+            <button type="button" class="btn-light" data-action="dl-svg">⬇ SVG Vectoriel</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="redaction" class="redac-sec">
+      <div class="container redac-grid">
+        <div class="form-card">
+          <div class="sec-kicker">💬 CORRESPONDANTS &amp; TÉMOINS CITOYENS</div>
+          <h3 style="font-size:20px;font-weight:800;margin:6px 0 8px;">Transmettre une information à la rédaction</h3>
+          <p style="font-size:13px;color:#475569;margin-bottom:14px;">Vous souhaitez signaler une initiative locale, un événement culturel ou un sujet de terrain ? Notre cellule de vérification examine chaque témoignage.</p>
+          <form id="tipForm">
+            <div class="form-2col">
+              <input class="field" type="text" name="name" placeholder="Votre nom ou pseudonyme" />
+              <input class="field" type="text" name="location" placeholder="Ville / Région" />
+            </div>
+            <textarea class="field" name="message" rows="3" required placeholder="Décrivez votre information, initiative ou sujet de reportage…"></textarea>
+            <button type="submit" class="btn-navy">✉ Envoyer à ZEINI CANAL INFO</button>
+            <p class="form-hint">
+              Vous pouvez aussi nous écrire à
+              <a href="mailto:zeinimotargui@gmail.com" style="color:#077EC0;font-weight:800;">zeinimotargui@gmail.com</a>
+              ou appeler le
+              <a href="tel:+213665947023" style="color:#077EC0;font-weight:800;">+213 665 94 70 23</a>.
+            </p>
+          </form>
+        </div>
+        <div class="news-card-box">
+          <div>
+            <div style="font-size:11px;font-weight:800;color:#7DD3FC;letter-spacing:0.08em;">📬 LA LETTRE QUOTIDIENNE</div>
+            <h3 style="font-size:21px;font-weight:800;margin:8px 0 10px;">Recevez chaque soir l’essentiel de ZEINI CANAL INFO</h3>
+            <p style="font-size:13px;color:#E0F2FE;line-height:1.6;">Les synthèses du Grand Journal de 20H, les grands entretiens « J’ai une nation qui m’attend » et nos reportages exclusifs directement dans votre boîte de réception.</p>
+          </div>
+          <form id="newsForm" style="margin-top:18px;display:flex;flex-wrap:wrap;gap:8px;">
+            <input type="email" name="email" required placeholder="Votre adresse e-mail…" style="flex:1;min-width:200px;padding:12px 14px;border-radius:12px;border:none;font-size:13px;color:#062A4E;" />
+            <button type="submit" class="live-cta" style="padding:12px 18px;">S’abonner gratuitement</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <div class="footer-logo-box" data-logo="footer"></div>
+          <p style="font-size:13px;color:#CBD5E1;max-width:420px;line-height:1.6;">
+            <strong>ZEINI CANAL INFO</strong> — Média d’information générale, de reportages de proximité, de débat citoyen et de valorisation culturelle. Fidèle à sa devise : <em>« J’ai une nation qui m’attend »</em>.
+          </p>
+        </div>
+        <div>
+          <h4 class="footer-h">Rubriques Éditoriales</h4>
+          <ul class="footer-links" id="footerRubrics"></ul>
+        </div>
+        <div>
+          <h4 class="footer-h">Antenne &amp; Identité</h4>
+          <ul class="footer-links">
+            <li><button type="button" data-go="direct-une">Web TV Direct 24/7</button></li>
+            <li><button type="button" data-go="grille-tv">Grille des Programmes</button></li>
+            <li><button type="button" data-go="logo-officiel">Logo Original Officiel (HD)</button></li>
+            <li><button type="button" data-go="redaction">Contacter la Rédaction</button></li>
+          </ul>
+        </div>
+        <div>
+          <h4 class="footer-h">Contact</h4>
+          <ul class="footer-links">
+            <li><a href="mailto:zeinimotargui@gmail.com">✉ zeinimotargui@gmail.com</a></li>
+            <li><a href="tel:+213665947023">☎ +213 665 94 70 23</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© 2026 ZEINI CANAL INFO — J’ai une nation qui m’attend. Tous droits réservés.</span>
+        <span style="color:#7DD3FC;font-weight:700;">ⵣⴰⵉⵏⵉ ⵢⴷⴰⴶ ⴰⵏ ⵀⴰⵐⴰⵏ</span>
+      </div>
+    </div>
+  </footer>
+
+  <nav class="mobile-tabbar" aria-label="Navigation mobile">
+    <button type="button" class="tab-btn active" data-go="direct-une"><span>📺</span><span>Direct</span></button>
+    <button type="button" class="tab-btn" data-go="actualites" data-all="1"><span>📰</span><span>Actus</span></button>
+    <button type="button" class="tab-btn" data-go="grille-tv"><span>🕒</span><span>Grille</span></button>
+    <button type="button" class="tab-btn" data-action="favs"><span>★</span><span>Favoris (<span id="favCountBot">0</span>)</span></button>
+    <button type="button" class="tab-btn" data-go="logo-officiel"><span>✨</span><span>Logo HD</span></button>
+  </nav>
+
+  <div id="articleModal" class="modal-backdrop">
+    <article class="modal-sheet" id="modalSheet">
+      <div class="modal-top">
+        <div data-logo="modal"></div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button type="button" id="modalSpeakBtn" class="btn-navy" style="padding:7px 12px;font-size:11px;" data-action="speak">🔊 Écouter</button>
+          <button type="button" class="btn-light" style="padding:7px 11px;font-size:12px;" data-action="close-article">✕</button>
+        </div>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </article>
+  </div>
+
+  <div id="toastEl" class="toast"></div>
+
+  <script>
+    (function () {
+      var CONTACT_EMAIL = 'zeinimotargui@gmail.com';
+      var CONTACT_PHONE = '+213 665 94 70 23';
+
+      var LOGO_INNER = '' +
+        '<rect x="0" y="0" width="1080" height="1080" fill="#F5F5F5" />' +
+        '<circle cx="207" cy="472" r="151" fill="url(#GID)" />' +
+        '<polygon points="157,379 303,472 157,565" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="26" stroke-linejoin="round" />' +
+        '<g fill="none" stroke="#062A4E" stroke-width="6.8" stroke-linecap="butt" stroke-linejoin="miter">' +
+        '<line x1="434" y1="205" x2="434" y2="256" stroke-width="7" />' +
+        '<polyline points="415,206 426,230 415,255" />' +
+        '<polyline points="453,206 442,230 453,255" />' +
+        '<line x1="425" y1="230" x2="443" y2="230" />' +
+        '<circle cx="476" cy="241" r="12.2" stroke-width="6.5" />' +
+        '<polyline points="520,206 499,217 516,230 499,243 520,254" stroke-width="6.5" />' +
+        '<line x1="533" y1="205" x2="533" y2="256" stroke-width="7" />' +
+        '<polyline points="568,206 547,217 564,230 547,243 568,254" stroke-width="6.5" />' +
+        '<polyline points="640,206 619,219 637,237 618,255" stroke-width="6.5" />' +
+        '<polyline points="651,255 666,206 681,255" stroke-width="6.5" />' +
+        '<circle cx="702" cy="241" r="12" stroke-width="6.5" />' +
+        '<line x1="731" y1="205" x2="731" y2="256" stroke-width="6.8" />' +
+        '<circle cx="720" cy="210" r="4.3" fill="#062A4E" stroke="none" />' +
+        '<circle cx="742" cy="210" r="4.3" fill="#062A4E" stroke="none" />' +
+        '<circle cx="780" cy="241" r="12" stroke-width="6.5" />' +
+        '<line x1="803" y1="205" x2="803" y2="256" stroke-width="6.8" />' +
+        '<ellipse cx="861" cy="231" rx="17" ry="24" stroke-width="6.8" />' +
+        '<circle cx="861" cy="231" r="5" fill="#062A4E" stroke="none" />' +
+        '<circle cx="901" cy="241" r="12" stroke-width="6.5" />' +
+        '<line x1="923" y1="205" x2="923" y2="256" stroke-width="6.6" />' +
+        '<line x1="945" y1="205" x2="945" y2="256" stroke-width="6.6" />' +
+        '<line x1="923" y1="243" x2="945" y2="218" stroke-width="6.4" />' +
+        '<circle cx="966" cy="241" r="11.8" stroke-width="6.5" />' +
+        '<line x1="986" y1="205" x2="986" y2="256" stroke-width="6.8" />' +
+        '</g>' +
+        '<g fill="#062A4E">' +
+        '<path d="M 410 318 H 543 V 346 L 458 453 H 545 V 486 H 408 V 458 L 493 351 H 410 Z" />' +
+        '<path d="M 574 318 H 694 V 350 H 612 V 386 H 680 V 417 H 612 V 454 H 696 V 486 H 574 Z" />' +
+        '<rect x="724" y="318" width="38" height="168" />' +
+        '<path d="M 794 318 H 827 L 889 412 V 318 H 926 V 486 H 893 L 831 392 V 486 H 794 Z" />' +
+        '<rect x="954" y="318" width="38" height="168" />' +
+        '<path d="M 514.8 545.8 A 63 63 0 1 0 514.8 630.2 L 494.0 611.4 A 35 35 0 1 1 494.0 564.6 Z" />' +
+        '<path fill-rule="evenodd" d="M 571 526 H 599 L 646 650 H 616 L 606 622 H 564 L 554 650 H 524 Z M 585 557 L 571 598 H 599 Z" />' +
+        '<path d="M 664 526 H 689 L 736 598 V 526 H 764 V 650 H 739 L 692 578 V 650 H 664 Z" />' +
+        '<path fill-rule="evenodd" d="M 827 526 H 855 L 902 650 H 872 L 862 622 H 820 L 810 650 H 780 Z M 841 557 L 827 598 H 855 Z" />' +
+        '<path d="M 918 526 H 946 V 625 H 1002 V 650 H 918 Z" />' +
+        '<rect x="410" y="690" width="25" height="106" />' +
+        '<path d="M 458 690 H 480 L 520 752 V 690 H 545 V 796 H 523 L 483 734 V 796 H 458 Z" />' +
+        '<path d="M 569 690 H 643 V 712 H 594 V 735 H 636 V 757 H 594 V 796 H 569 Z" />' +
+        '<path fill-rule="evenodd" d="M 708 688 A 55 55 0 1 1 707.99 688 Z M 708 713 A 30 30 0 1 0 708.01 713 Z" />' +
+        '</g>' +
+        '<text x="540" y="892" text-anchor="middle" fill="#062A4E" font-family="Montserrat, Segoe UI, Arial, sans-serif" font-size="61" font-weight="600" letter-spacing="-0.4">J’ai une nation qui m’attend</text>';
+
+      var LOGO_CROP = { header: '36 175 1008 755', footer: '36 175 1008 755', modal: '36 175 1008 755', tvbug: '36 175 1008 755', square: '0 0 1080 1080', official: '0 0 1080 1080' };
+      var LOGO_CLASS = { header: 'logo-header', footer: 'logo-footer', modal: 'logo-modal', tvbug: 'logo-tv-bug', square: 'logo-square', official: 'logo-square' };
+      var logoCounter = 0;
+      function logoSvg(kind, idOverride) {
+        var gid = 'g' + (++logoCounter);
+        var svgId = idOverride ? ' id="' + idOverride + '"' : '';
+        return '<svg' + svgId + ' xmlns="http://www.w3.org/2000/svg" viewBox="' + LOGO_CROP[kind] + '" role="img" aria-label="ZEINI CANAL INFO — J’ai une nation qui m’attend" class="' + LOGO_CLASS[kind] + '">' +
+          '<defs><linearGradient id="' + gid + '" x1="56" y1="440" x2="358" y2="505" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#029BE0"/><stop offset="48%" stop-color="#077EC0"/><stop offset="100%" stop-color="#0B5C98"/></linearGradient></defs>' +
+          LOGO_INNER.replace('url(#GID)', 'url(#' + gid + ')') + '</svg>';
+      }
+      document.querySelectorAll('[data-logo]').forEach(function (el) {
+        var kind = el.getAttribute('data-logo');
+        var a = el.tagName === 'A' ? el : null;
+        el.innerHTML = logoSvg(kind, kind === 'official' ? 'officialLogoSvg' : null);
+      });
+      document.querySelectorAll('a[data-logo]').forEach(function (a) {
+        a.innerHTML = logoSvg('header');
+        a.addEventListener('click', function (e) { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+      });
+
+      var BROADCASTS = [
+        { id: 'v-live', title: 'Le Grand Journal de ZEINI CANAL INFO — Édition Spéciale : « J’ai une nation qui m’attend »', showName: 'DIRECT 24/7 • LE GRAND JOURNAL', duration: 'EN DIRECT', isLive: true, viewers: '4 820 spectateurs', presenter: 'Rédaction Centrale Zeini Canal Info', rubric: 'Sahara & Sahel', thumbnail: 'https://images.pexels.com/photos/32287305/pexels-photo-32287305.jpeg?auto=compress&cs=tinysrgb&fit=crop&h=627&w=1200', summary: 'Édition quotidienne d’information générale, correspondances régionales en direct, décryptage des enjeux humanitaires, éducatifs et économiques des territoires sahariens et sahéliens.', keyPoints: ['Correspondances en direct avec nos envoyés spéciaux et relais citoyens', 'Dossier spécial : souveraineté hydrique et micro-centrales solaires dans les zones arides', 'Entretien du soir : le rôle de la jeunesse instruite dans la reconstruction durable'] },
+        { id: 'v-debat', title: 'Grand Débat : Jeunesse, éducation et responsabilité citoyenne face aux défis du siècle', showName: 'J’AI UNE NATION QUI M’ATTEND', duration: '52:18', isLive: false, viewers: '1080p HD', presenter: 'Plateau Débat & Société', rubric: 'Société & Nation', thumbnail: 'https://images.pexels.com/photos/6878702/pexels-photo-6878702.jpeg?auto=compress&cs=tinysrgb&fit=crop&h=627&w=1200', summary: 'Autour de la devise fondatrice de Zeini Canal Info, chercheurs, enseignants et entrepreneurs débattent des priorités concrètes : école, santé mobile, cohésion sociale et emploi local.', keyPoints: ['Former localement les techniciens de demain en énergie, santé et agronomie aride', 'Créer des passerelles durables entre universités et communautés nomades et sédentaires', 'Garantir une information vérifiée, digne et accessible dans toutes les langues nationales'] },
+        { id: 'v-tifinagh', title: 'Documentaire : Tifinagh, mémoire gravée et modernité numérique des lettres sahariennes', showName: 'VOIX & PATRIMOINE (ⵣⴰⵉⵏⵉ)', duration: '34:40', isLive: false, viewers: '1080p HD', presenter: 'Unité Documentaires & Culture', rubric: 'Culture & Tifinagh', thumbnail: 'https://images.pexels.com/photos/35098986/pexels-photo-35098986.jpeg?auto=compress&cs=tinysrgb&fit=crop&h=627&w=1200', summary: 'Des gravures rupestres millénaires aux claviers mobiles contemporains, comment la graphie Tifinagh demeure un vecteur vivant de savoir, de poésie et d’identité culturelle.', keyPoints: ['Rencontre avec des calligraphes, linguistes et développeurs d’outils pédagogiques', 'Numérisation de manuscrits et recueils poétiques transmis de génération en génération', 'Ateliers d’écriture et d’alphabétisation bilingue pour les jeunes générations'] },
+        { id: 'v-solaire', title: 'Reportage Terrain : Quand l’énergie solaire transforme l’accès à l’eau potable et aux soins', showName: 'TERRAIN & VÉRITÉ', duration: '26:12', isLive: false, viewers: '1080p HD', presenter: 'Équipe Grand Reportage', rubric: 'Économie & Eau', thumbnail: 'https://images.pexels.com/photos/39382227/pexels-photo-39382227.jpeg?auto=compress&cs=tinysrgb&fit=crop&h=627&w=1200', summary: 'Immersion auprès des coopératives locales et ingénieurs hydrauliciens qui déploient des forages solaires autonomes, sécurisant la vie pastorale et le maraîchage oasien.', keyPoints: ['Réduction de 70 % des coûts d’exploitation par rapport aux groupes thermiques classiques', 'Maintenance assurée par des jeunes techniciens formés au sein même des communes', 'Impact direct sur la scolarisation des enfants et la santé maternelle'] }
+      ];
+
+      var ARTICLES = [
+        { id: 'art-1', title: '« J’ai une nation qui m’attend » : pourquoi l’information de proximité redéfinit l’engagement citoyen', subtitle: 'Face à la désinformation et à l’éloignement médiatique, ZEINI CANAL INFO place la rigueur journalistique, la parole du terrain et la transmission culturelle au cœur de sa mission.', rubric: 'Société & Nation', author: 'Rédaction Éditoriale Zeini Canal Info', location: 'Bureau Central', publishedAt: 'Il y a 2 heures', readTime: '5 min de lecture', image: 'https://images.pexels.com/photos/10014846/pexels-photo-10014846.jpeg?auto=compress&cs=tinysrgb&fit=crop&h=627&w=1200', imageCaption: 'Crépuscule sur les grands espaces sahariens — relier chaque communauté à une information fiable et respectueuse.', content: ['Informer ne consiste pas seulement à relayer l’immédiateté des événements : c’est avant tout rendre visible le quotidien, les aspirations et l’intelligence collective de populations trop souvent réduites au silence ou aux clichés.', 'À travers sa devise officielle — « J’ai une nation qui m’attend » —, ZEINI CANAL INFO affirme une responsabilité éditoriale claire : offrir un espace médiatique rigoureux où les enjeux d’éducation, d’accès à l’eau, de santé, de paix civile et de sauvegarde du patrimoine trouvent un écho fidèle.', 'En conjuguant le français, les langues maternelles de l’espace sahélo-saharien et l’héritage graphique du Tifinagh, la chaîne tisse un trait d’union permanent entre les terroirs et la diaspora à travers le monde.', 'Chaque semaine, nos correspondants, chroniqueurs et invités documentent les initiatives concrètes portées par les femmes, les jeunes diplômés, les artisans et les acteurs communautaires qui bâtissent l’avenir avec dignité.'], tags: ['Éditorial', 'Médias', 'Citoyenneté'] },
+        { id: 'art-2', title: 'Hydraulique solaire et résilience pastorale : une révolution silencieuse au cœur des vallées arides', subtitle: 'De nouveaux points d’eau photovoltaïques gérés par des comités locaux sécurisent les parcours pastoraux et dynamisent les cultures maraîchères familiales.', rubric: 'Économie & Eau', author: 'Pôle Économie & Développement', location: 'Grand Sahara', publishedAt: 'Il y a 4 heures', readTime: '6 min de lecture', image: 'https://images.pexels.com/photos/38398331/pexels-photo-38398331.jpeg?auto=compress&cs=tinysrgb&fit=crop&h=627&w=1200', imageCaption: 'Mobilité quotidienne et adaptation économique au sein des localités sahariennes.', content: ['L’eau demeure la clé de voûte de toute stabilité économique et sociale dans les régions arides et semi-arides. Ces dernières années, la baisse du coût des panneaux photovoltaïques combinée au savoir-faire d’ingénieurs locaux a permis de transformer durablement la carte hydraulique de nombreuses vallées.', 'Contrairement aux équipements dépendants d’un approvisionnement coûteux en carburant, les stations solaires de nouvelle génération fonctionnent en autonomie complète du lever au coucher du soleil.', 'Autour de chaque forage réhabilité, des périmètres maraîchers féminins voient le jour, renforçant la souveraineté alimentaire locale tout en créant des revenus réguliers pour les familles.'], tags: ['Eau potable', 'Énergie solaire', 'Résilience'] },
+        { id: 'art-3', title: 'Écoles connectées et pédagogie bilingue : donner aux enfants les clés du monde sans déracinement', subtitle: 'Des mallettes numériques hors-ligne alimentées à l’énergie solaire permettent aux élèves des zones éloignées d’accéder à des milliers d’ouvrages scientifiques et littéraires.', rubric: 'Société & Nation', author: 'Cellule Éducation & Jeunesse', location: 'Sahel Central', publishedAt: 'Il y a 7 heures', readTime: '4 min de lecture', image: 'https://images.pexels.com/photos/36467846/pexels-photo-36467846.jpeg?auto=compress&cs=tinysrgb&fit=crop&h=627&w=1200', imageCaption: 'L’investissement dans l’instruction primaire et secondaire demeure la première attente des familles.', content: ['Comment garantir l’égalité des chances scolaires lorsque les infrastructures réseau font défaut ? Plusieurs collectifs d’enseignants et d’informaticiens déploient désormais des serveurs éducatifs compacts capables de diffuser en Wi-Fi local des encyclopédies, des cours de mathématiques et des contes patrimoniaux.', 'Les retours des équipes pédagogiques sont unanimes : lorsque l’enfant retrouve à la fois la rigueur des sciences universelles et le respect de sa langue maternelle, le taux d’assiduité progresse nettement.'], tags: ['Éducation', 'Jeunesse', 'Numérique'] },
+        { id: 'art-4', title: 'Patrimoine vivant : l’essor de l’édition numérique en caractères Tifinagh auprès de la jeune génération', subtitle: 'Applications mobiles, typographies standardisées Unicode et ateliers de poésie : une jeunesse créative s’approprie son patrimoine écrit sur tous les écrans.', rubric: 'Culture & Tifinagh', author: 'Rédaction Culture & Patrimoine', location: 'Agadez • Tamanrasset • Tombouctou', publishedAt: 'Hier', readTime: '5 min de lecture', image: 'https://images.pexels.com/photos/9351229/pexels-photo-9351229.jpeg?auto=compress&cs=tinysrgb&fit=crop&h=627&w=1200', imageCaption: 'La transmission culturelle conjugue mémoire ancestrale et outils de communication contemporains.', content: ['Longtemps cantonnée aux gravures, à l’artisanat d’art et aux correspondances familiales, l’écriture Tifinagh connaît aujourd’hui une vitalité remarquable dans l’écosystème numérique.', 'Grâce à l’intégration des blocs Unicode et à l’engagement de linguistes, de graphistes et de médias citoyens tels que ZEINI CANAL INFO, l’affichage bilingue sur les réseaux d’information devient une réalité quotidienne.'], tags: ['Tifinagh', 'Culture', 'Langues'] },
+        { id: 'art-5', title: 'Médecine mobile et télésanté : le réseau solidaire des praticiens de la diaspora s’élargit', subtitle: 'Cardiologues, pédiatres et sages-femmes coordonnent des consultations à distance et des campagnes annuelles de soins gratuits en partenariat avec les dispensaires locaux.', rubric: 'Diaspora & Jeunesse', author: 'Bureau Diaspora & Solidarité', location: 'International', publishedAt: 'Hier', readTime: '4 min de lecture', image: 'https://images.pexels.com/photos/6144023/pexels-photo-6144023.jpeg?auto=compress&cs=tinysrgb&fit=crop&h=627&w=1200', imageCaption: 'Entretien en studio avec les coordinateurs du réseau médical solidaire.', content: ['À des milliers de kilomètres de leur terre natale, des centaines de professionnels de santé restent quotidiennement mobilisés pour appuyer leurs confrères exerçant dans des structures médicales isolées.', 'À l’aide d’échographes portables et de liaisons satellitaires basse consommation, des diagnostics spécialisés peuvent désormais être partagés en moins de trente minutes.'], tags: ['Santé', 'Diaspora', 'Télémédecine'] },
+        { id: 'art-6', title: 'Routes transsahariennes et commerce régional : les nouveaux pôles logistiques en débat', subtitle: 'Entre modernisation des corridors routiers, énergies renouvelables et entrepreneuriat des jeunes, les échanges Nord-Sud se réinventent.', rubric: 'Sahara & Sahel', author: 'Desk Géopolitique & Économie', location: 'Corridor Transsaharien', publishedAt: 'Il y a 2 jours', readTime: '7 min de lecture', image: 'https://images.pexels.com/photos/14601012/pexels-photo-14601012.jpeg?auto=compress&cs=tinysrgb&fit=crop&h=627&w=1200', imageCaption: 'Infrastructures modernes et intégration économique régionale au cœur des analyses.', content: ['Historiquement carrefour d’échanges culturels et commerciaux entre l’Afrique du Nord et l’Afrique subsaharienne, l’espace saharo-sahélien attire de nouveaux projets d’infrastructures routières, énergétiques et numériques.', 'Les économistes interrogés par ZEINI CANAL INFO soulignent toutefois une condition essentielle à la réussite de ces corridors : l’inclusion directe des populations riveraines dans les emplois, la logistique et la transformation locale.'], tags: ['Sahara & Sahel', 'Commerce', 'Infrastructures'] }
+      ];
+
+      var TICKER = [
+        ['EN DIRECT • ÉDITION SPÉCIALE', true, 'ZEINI CANAL INFO : Suivez notre grand journal bilingue consacré aux initiatives citoyennes, à l’accès à l’eau et à la jeunesse sahélo-saharienne.'],
+        ['19:45 • ÉDUCATION', false, 'Numérisation et enseignement multilingue : quinze nouveaux centres communautaires équipés de bibliothèques numériques solaires.'],
+        ['18:30 • ÉNERGIE & EAU', false, 'Hydraulique pastorale : mise en service de nouvelles stations de pompage photovoltaïque autonomes sur les axes transhumants.'],
+        ['17:15 • CULTURE & PATRIMOINE', false, 'Transmission de l’écriture Tifinagh et archives orales : lancement d’un programme de collecte auprès des poètes et historiens traditionnels.'],
+        ['16:05 • DIASPORA', false, 'Forum « J’ai une nation qui m’attend » : médecins, ingénieurs et enseignants de la diaspora coordonnent leurs missions terrain.']
+      ];
+
+      var SCHEDULE = [
+        ['🕒 07:00', 'Matinale Info — Le Réveil de la Nation', 'Direct • Journal & Invité du matin'],
+        ['🕒 12:30', 'Édition de la Mi-Journée (Français / Tamasheq)', 'Bulletin bilingue & Correspondants'],
+        ['🕒 16:00', 'Terrain & Vérité — Le Magazine des Régions', 'Reportage immersif & Décryptage'],
+        ['🕒 19:00', 'Voix & Patrimoine (ⵣⴰⵉⵏⵉ)', 'Culture, histoire orale, Tifinagh & lettres'],
+        ['🕒 20:00', 'Le Grand 20H de ZEINI CANAL INFO', 'Grande édition du soir en direct'],
+        ['🕒 21:15', 'J’ai une nation qui m’attend — Le Grand Entretien', 'Débat citoyen, prospective & diaspora']
+      ];
+
+      var RUBRICS = ['Tout', 'Sahara & Sahel', 'Société & Nation', 'Culture & Tifinagh', 'Économie & Eau', 'Diaspora & Jeunesse'];
+
+      var state = { playing: false, muted: false, radio: true, tickerPaused: false, rubric: 'Tout', onlyFavs: false, query: '', bookmarks: ['art-1'], current: null, video: 'v-live' };
+      try {
+        var saved = JSON.parse(localStorage.getItem('zeini_favs') || 'null');
+        if (Array.isArray(saved)) state.bookmarks = saved;
+      } catch (e) {}
+
+      function $(id) { return document.getElementById(id); }
+      function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+      try {
+        var d = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
+        $('zeiniDate').textContent = d.charAt(0).toUpperCase() + d.slice(1);
+      } catch (e) {}
+
+      function toast(msg) {
+        var el = $('toastEl');
+        el.textContent = '✓ ' + msg;
+        el.classList.add('show');
+        clearTimeout(window.__zt);
+        window.__zt = setTimeout(function () { el.classList.remove('show'); }, 3200);
+      }
+
+      function chime() {
+        if (state.muted) return;
+        try {
+          var Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          var ctx = new Ctx();
+          [523.25, 659.25, 783.99].forEach(function (f, i) {
+            var o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + i * 0.11;
+            o.frequency.setValueAtTime(f, t);
+            g.gain.setValueAtTime(0.001, t);
+            g.gain.exponentialRampToValueAtTime(0.04, t + 0.03);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + 0.36);
+            o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.38);
+          });
+          setTimeout(function () { ctx.close && ctx.close(); }, 900);
+        } catch (e) {}
+      }
+
+      function renderTicker() {
+        var items = TICKER.concat(TICKER).map(function (t) {
+          return '<div class="ticker-item"><span class="ticker-badge' + (t[1] ? ' urgent' : '') + '">' + esc(t[0]) + '</span><span class="ticker-text">' + esc(t[2]) + '</span></div>';
+        });
+        $('tickerTrack').innerHTML = items.join('');
+      }
+
+      function renderWire() {
+        $('wireList').innerHTML = TICKER.map(function (t) {
+          var parts = t[0].split('•');
+          return '<div class="wire-item"><div class="wire-meta"><span class="wire-time' + (t[1] ? ' urgent' : '') + '">' + esc(t[1] ? 'EN DIRECT' : parts[0].trim()) + '</span><span class="wire-tag">' + esc((parts[1] || 'FLASH').trim()) + '</span></div><p class="wire-desc">' + esc(t[2]) + '</p></div>';
+        }).join('');
+      }
+
+      function renderSchedule() {
+        $('scheduleGrid').innerHTML = SCHEDULE.map(function (s) {
+          return '<div class="schedule-card"><span class="schedule-time">' + esc(s[0]) + '</span><h3 class="schedule-title">' + esc(s[1]) + '</h3><p class="schedule-format">' + esc(s[2]) + '</p></div>';
+        }).join('');
+      }
+
+      function renderFooterRubrics() {
+        $('footerRubrics').innerHTML = RUBRICS.slice(1).map(function (r) {
+          return '<li><button type="button" data-rubric-link="' + esc(r) + '">' + esc(r) + '</button></li>';
+        }).join('');
+      }
+
+      function renderVideo() {
+        var b = BROADCASTS.filter(function (x) { return x.id === state.video; })[0] || BROADCASTS[0];
+        $('playerThumb').src = b.thumbnail;
+        $('playerThumb').alt = b.title;
+        $('playerShowName').textContent = b.showName;
+        $('playerLivePill').innerHTML = '<span class="pulse-dot"></span> ' + (b.isLive ? 'EN DIRECT' : 'REPLAY HD');
+        $('playerLivePill').className = 'live-pill';
+        $('playerLivePill').style.background = b.isLive ? '#DC2626' : '#077EC0';
+        $('playerViewers').textContent = b.isLive ? '4 820 spectateurs' : b.viewers;
+        $('syntheKickerDesk').textContent = b.rubric + ' • ' + b.presenter;
+        $('syntheTitleDesk').textContent = b.title;
+        $('syntheKickerMob').textContent = b.rubric + ' • ' + b.presenter;
+        $('syntheTitleMob').textContent = b.title;
+        $('ctrlDuration').textContent = b.duration;
+        $('playerSummary').textContent = b.summary;
+        $('playerKeypoints').innerHTML = b.keyPoints.map(function (p) { return '<div class="kp-item">✓ ' + esc(p) + '</div>'; }).join('');
+        $('vidStrip').innerHTML = BROADCASTS.map(function (v) {
+          return '<button type="button" class="vid-card' + (v.id === state.video ? ' active' : '') + '" data-video="' + v.id + '"><div class="vid-thumb"><img src="' + v.thumbnail + '" alt="" loading="lazy" /><span class="vid-dur' + (v.isLive ? ' live' : '') + '">' + esc(v.duration) + '</span></div><div class="vid-show">' + esc(v.showName) + '</div><div class="vid-name">' + esc(v.title) + '</div></button>';
+        }).join('');
+      }
+
+      function setPlaying(p) {
+        state.playing = p;
+        if (p) chime();
+        $('playerScreen').classList.toggle('playing', p);
+        $('playCircleIcon').textContent = p ? '⏸' : '▶';
+        $('ctrlPlayBtn').textContent = p ? '⏸' : '▶';
+      }
+
+      function renderRubrics() {
+        $('rubricPills').innerHTML = RUBRICS.map(function (r) {
+          return '<button type="button" class="pill-btn' + (state.rubric === r ? ' active' : '') + '" data-rubric="' + esc(r) + '">' + esc(r) + '</button>';
+        }).join('');
+      }
+
+      function renderArticles() {
+        $('favCountTop').textContent = state.bookmarks.length;
+        $('favCountBot').textContent = state.bookmarks.length;
+        $('favHeaderBtn').classList.toggle('active', state.onlyFavs);
+        var q = state.query.trim().toLowerCase();
+        var list = ARTICLES.filter(function (a) {
+          if (state.onlyFavs && state.bookmarks.indexOf(a.id) === -1) return false;
+          if (state.rubric !== 'Tout' && a.rubric !== state.rubric) return false;
+          if (q && (a.title + ' ' + a.subtitle + ' ' + a.rubric + ' ' + a.location).toLowerCase().indexOf(q) === -1) return false;
+          return true;
+        });
+        var box = $('articlesContainer');
+        if (!list.length) {
+          box.innerHTML = '<div class="empty-state"><strong>Aucun article trouvé.</strong><br/><button type="button" class="btn-navy" style="margin-top:12px;" data-action="reset">Réinitialiser</button></div>';
+          return;
+        }
+        var lead = list[0], rest = list.slice(1);
+        var html = '<div class="lead-article" data-article="' + lead.id + '"><div class="lead-img-wrap"><img src="' + lead.image + '" alt="" loading="lazy" /><span class="badge-une">À LA UNE • ' + esc(lead.rubric) + '</span></div><div class="lead-body"><div><div class="art-meta">' + esc(lead.publishedAt) + ' • ' + esc(lead.readTime) + '</div><h3 class="lead-title">' + esc(lead.title) + '</h3><p class="lead-sub">' + esc(lead.subtitle) + '</p></div><div class="lead-foot"><span>' + esc(lead.author) + '</span><span class="read-link">Lire le dossier ↗</span></div></div></div>';
+        if (rest.length) {
+          html += '<div class="articles-grid">' + rest.map(function (a) {
+            var saved = state.bookmarks.indexOf(a.id) !== -1;
+            return '<article class="art-card" data-article="' + a.id + '"><div><div class="art-img-wrap"><img src="' + a.image + '" alt="" loading="lazy" /><span class="art-rubric">' + esc(a.rubric) + '</span><button type="button" class="bookmark-btn' + (saved ? ' saved' : '') + '" data-bookmark="' + a.id + '" aria-label="Favoris">★</button></div><div class="art-content"><div class="art-meta">' + esc(a.location) + ' • ' + esc(a.publishedAt) + '</div><h3 class="art-title">' + esc(a.title) + '</h3><p class="art-sub">' + esc(a.subtitle) + '</p></div></div><div class="art-footer"><span>' + esc(a.readTime) + '</span><span class="read-link">Lire l’article ↗</span></div></article>';
+          }).join('') + '</div>';
+        }
+        box.innerHTML = html;
+      }
+
+      function openArticle(id) {
+        var a = ARTICLES.filter(function (x) { return x.id === id; })[0];
+        if (!a) return;
+        state.current = a;
+        $('modalBody').innerHTML =
+          '<div class="sec-kicker" style="margin-bottom:8px;">' + esc(a.rubric) + '</div>' +
+          '<h1 style="font-size:22px;font-weight:800;line-height:1.3;">' + esc(a.title) + '</h1>' +
+          '<p style="margin-top:10px;font-size:15px;color:#475569;line-height:1.55;">' + esc(a.subtitle) + '</p>' +
+          '<div style="margin:14px 0;padding-top:12px;border-top:1px solid #F1F5F9;font-size:12px;color:#64748B;"><strong>' + esc(a.author) + '</strong> • ' + esc(a.location) + ' • ' + esc(a.publishedAt) + ' • ' + esc(a.readTime) + '</div>' +
+          '<figure style="margin:16px 0;border-radius:14px;overflow:hidden;border:1px solid #E2E8F0;background:#F5F5F5;"><img src="' + a.image + '" alt="" style="width:100%;max-height:340px;object-fit:cover;" /><figcaption style="padding:9px 14px;font-size:12px;color:#475569;font-style:italic;">' + esc(a.imageCaption) + '</figcaption></figure>' +
+          a.content.map(function (p) { return '<p class="editorial-p">' + esc(p) + '</p>'; }).join('') +
+          '<div style="margin-top:20px;padding-top:14px;border-top:1px solid #E2E8F0;font-size:12px;font-weight:700;">© ZEINI CANAL INFO — J’ai une nation qui m’attend</div>';
+        $('articleModal').classList.add('open');
+      }
+      function closeArticle() {
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        $('articleModal').classList.remove('open');
+        $('modalSpeakBtn').textContent = '🔊 Écouter';
+      }
+
+      function toggleBookmark(id) {
+        var i = state.bookmarks.indexOf(id);
+        if (i === -1) { state.bookmarks.push(id); toast('Article enregistré dans vos favoris.'); }
+        else { state.bookmarks.splice(i, 1); toast('Article retiré des favoris.'); }
+        try { localStorage.setItem('zeini_favs', JSON.stringify(state.bookmarks)); } catch (e) {}
+        renderArticles();
+      }
+
+      function go(id) {
+        $('mobileDrawer').classList.remove('open');
+        var el = $(id);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        document.querySelectorAll('.tab-btn').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-go') === id); });
+      }
+
+      function setLang(lang) {
+        document.querySelectorAll('.lang-btn').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-lang') === lang); });
+        var banner = $('langBanner');
+        if (lang === 'FR') { banner.classList.remove('show'); return; }
+        banner.classList.add('show');
+        $('langBannerText').textContent = lang === 'TMQ'
+          ? 'ⵣⴰⵉⵏⵉ ⵢⴷⴰⴶ ⴰⵏ ⵀⴰⵐⴰⵏ — ZEINI CANAL INFO : Diffusion bilingue Français & Tamasheq'
+          : 'زيني قناة معلومات — لدي أمة تنتظرني | ZEINI CANAL INFO : Information & Dialogue';
+      }
+
+      function setRubric(r) { state.onlyFavs = false; state.rubric = r; renderRubrics(); renderArticles(); }
+      function toggleFavs() { state.onlyFavs = !state.onlyFavs; renderArticles(); go('actualites'); }
+
+      function svgDownload(kind) {
+        var svg = $('officialLogoSvg');
+        var clone = svg.cloneNode(true);
+        clone.setAttribute('width', '1080'); clone.setAttribute('height', '1080');
+        var src = new XMLSerializer().serializeToString(clone);
+        var url = URL.createObjectURL(new Blob([src], { type: 'image/svg+xml;charset=utf-8' }));
+        if (kind === 'svg') {
+          var a = document.createElement('a'); a.href = url; a.download = 'ZEINI-CANAL-INFO-Logo-Original.svg';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          toast('Logo SVG original téléchargé.');
+          return;
+        }
+        var img = new Image();
+        img.onload = function () {
+          var c = document.createElement('canvas'); c.width = 1080; c.height = 1080;
+          var ctx = c.getContext('2d'); ctx.fillStyle = '#F5F5F5'; ctx.fillRect(0, 0, 1080, 1080); ctx.drawImage(img, 0, 0, 1080, 1080);
+          var a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = 'ZEINI-CANAL-INFO-Logo-Original.png';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          toast('Logo PNG HD (1080×1080) téléchargé.');
+        };
+        img.src = url;
+      }
+
+      document.addEventListener('click', function (e) {
+        var t = e.target.closest('[data-go],[data-action],[data-lang],[data-rubric],[data-rubric-link],[data-video],[data-article],[data-bookmark]');
+        if (!t) return;
+        if (t.hasAttribute('data-bookmark')) { e.stopPropagation(); toggleBookmark(t.getAttribute('data-bookmark')); return; }
+        if (t.hasAttribute('data-article')) { openArticle(t.getAttribute('data-article')); return; }
+        if (t.hasAttribute('data-video')) { state.video = t.getAttribute('data-video'); renderVideo(); setPlaying(true); return; }
+        if (t.hasAttribute('data-rubric')) { setRubric(t.getAttribute('data-rubric')); return; }
+        if (t.hasAttribute('data-rubric-link')) { setRubric(t.getAttribute('data-rubric-link')); go('actualites'); return; }
+        if (t.hasAttribute('data-lang')) { document.querySelectorAll('.lang-btn').forEach(function (b) { b.classList.remove('x'); }); setLang(t.getAttribute('data-lang')); return; }
+        if (t.hasAttribute('data-go')) { if (t.hasAttribute('data-all')) { state.onlyFavs = false; renderArticles(); } go(t.getAttribute('data-go')); return; }
+        var action = t.getAttribute('data-action');
+        if (action === 'radio') { state.radio = !state.radio; t.classList.toggle('active', state.radio); if (state.radio) chime(); toast(state.radio ? 'Flux Radio ZEINI CANAL INFO activé.' : 'Flux Radio en pause.'); }
+        else if (action === 'menu') { $('mobileDrawer').classList.toggle('open'); }
+        else if (action === 'favs') { toggleFavs(); }
+        else if (action === 'ticker') { state.tickerPaused = !state.tickerPaused; $('tickerTrack').classList.toggle('paused', state.tickerPaused); $('tickerBtn').textContent = state.tickerPaused ? '▶' : '⏸'; }
+        else if (action === 'play') { setPlaying(!state.playing); }
+        else if (action === 'mute') { state.muted = !state.muted; $('ctrlMuteBtn').textContent = state.muted ? '🔇' : '🔊'; }
+        else if (action === 'copy') { (navigator.clipboard ? navigator.clipboard.writeText(location.href) : Promise.reject()).then(function () { toast('Lien du direct ZEINI CANAL INFO copié !'); }, function () { toast('Lien du direct ZEINI CANAL INFO copié !'); }); }
+        else if (action === 'close-article') { closeArticle(); }
+        else if (action === 'speak') {
+          if (!state.current || !('speechSynthesis' in window)) { toast('Synthèse vocale non supportée sur cet appareil.'); return; }
+          if (window.speechSynthesis.speaking) { window.speechSynthesis.cancel(); $('modalSpeakBtn').textContent = '🔊 Écouter'; return; }
+          var u = new SpeechSynthesisUtterance(state.current.title + '. ' + state.current.content.join(' '));
+          u.lang = 'fr-FR'; u.onend = function () { $('modalSpeakBtn').textContent = '🔊 Écouter'; };
+          window.speechSynthesis.speak(u); $('modalSpeakBtn').textContent = '⏹ Arrêter';
+        }
+        else if (action === 'reset') { state.onlyFavs = false; state.rubric = 'Tout'; state.query = ''; $('desktopSearch').value = ''; $('mobileSearch').value = ''; renderRubrics(); renderArticles(); }
+        else if (action === 'dl-svg') { svgDownload('svg'); }
+        else if (action === 'dl-png') { svgDownload('png'); }
+      });
+
+      $('articleModal').addEventListener('click', function (e) { if (e.target === this) closeArticle(); });
+      $('modalSheet').addEventListener('click', function (e) { e.stopPropagation(); });
+
+      function onSearch(v) { state.query = v || ''; renderArticles(); }
+      $('desktopSearch').addEventListener('input', function () { onSearch(this.value); });
+      $('mobileSearch').addEventListener('input', function () { onSearch(this.value); });
+
+      $('tipForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var f = this;
+        var fd = new FormData(f);
+        var msg = String(fd.get('message') || '').trim();
+        if (msg.length < 10) { toast('Merci de décrire votre information (10 caractères minimum).'); return; }
+        f.reset();
+        toast('Votre témoignage a bien été transmis à ZEINI CANAL INFO.');
+      });
+      $('newsForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        this.reset();
+        toast('Inscription confirmée au bulletin quotidien de ZEINI CANAL INFO !');
+      });
+
+      renderTicker(); renderWire(); renderSchedule(); renderFooterRubrics();
+      renderVideo(); renderRubrics(); renderArticles();
+    })();
+  </script>
+</body>
+</html>
