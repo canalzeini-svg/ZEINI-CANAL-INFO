@@ -10,6 +10,10 @@ import {
   type SiteData,
 } from "@/lib/site-types";
 
+const CONTACT_EMAIL = "zeinimotargui@gmail.com";
+const CONTACT_PHONE = "+213 665 94 70 23";
+const CONTACT_PHONE_TEL = "+213665947023";
+
 const DEVICE_KEY_STORAGE = "zeini_device_key";
 const BOOKMARKS_STORAGE = "zeini_favs";
 
@@ -972,6 +976,14 @@ export default function ZeiniSite({
                 {tipState.status === "err" && <p className="form-status err">⚠ {tipState.message}</p>}
                 <p className="form-hint">
                   Les témoignages sont stockés dans notre base de rédaction et traités sous 24 h.
+                  Vous pouvez aussi nous écrire à{" "}
+                  <a href={`mailto:${CONTACT_EMAIL}`} style={{ color: "#077EC0", fontWeight: 800 }}>
+                    {CONTACT_EMAIL}
+                  </a>{" "}
+                  ou appeler le{" "}
+                  <a href={`tel:${CONTACT_PHONE_TEL}`} style={{ color: "#077EC0", fontWeight: 800 }}>
+                    {CONTACT_PHONE}
+                  </a>.
                 </p>
               </form>
             </div>
@@ -1084,6 +1096,23 @@ export default function ZeiniSite({
                   <button type="button" onClick={() => go("redaction")}>
                     Contacter la Rédaction
                   </button>
+                </li>
+              </ul>
+            </div>
+            <div>
+              <h4 style={{ fontSize: 11, fontWeight: 800, color: "#029BE0", textTransform: "uppercase", letterSpacing: "0.08em" }}>
+                Contact
+              </h4>
+              <ul className="footer-links">
+                <li>
+                  <a href={`mailto:${CONTACT_EMAIL}`} style={{ color: "#CBD5E1", fontSize: 13 }}>
+                    ✉ {CONTACT_EMAIL}
+                  </a>
+                </li>
+                <li>
+                  <a href={`tel:${CONTACT_PHONE_TEL}`} style={{ color: "#CBD5E1", fontSize: 13 }}>
+                    ☎ {CONTACT_PHONE}
+                  </a>
                 </li>
               </ul>
             </div>
