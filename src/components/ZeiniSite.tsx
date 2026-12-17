@@ -1117,6 +1117,10 @@ export default function ZeiniSite({
               </ul>
             </div>
           </div>
+          <div style={{ marginTop: 28, paddingTop: 18, borderTop: "1px solid rgba(255,255,255,0.1)", fontSize: 13, lineHeight: 1.7 }}>
+            <div style={{ fontWeight: 800, color: "#FFFFFF" }}>📍 Région : Algérie</div>
+            <div style={{ color: "#CBD5E1" }}>Site développé par les teams <strong style={{ color: "#7DD3FC" }}>SITDOWORLD INFORMATIQUE</strong></div>
+          </div>
           <div className="footer-bottom">
             <span>© 2026 ZEINI CANAL INFO — J’ai une nation qui m’attend. Tous droits réservés.</span>
             <span style={{ color: "#7DD3FC", fontWeight: 700 }}>ⵣⴰⵉⵏⵉ ⵢⴷⴰⴶ ⴰⵏ ⵀⴰⵐⴰⵏ</span>
