@@ -1,13 +1,13 @@
-import { db } from "@/db";
-import { sql } from "drizzle-orm";
+import { pingDb } from "@/db";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    await db.execute(sql`select 1`);
-    return Response.json({ ok: true });
-  } catch {
-    return Response.json({ ok: false }, { status: 500 });
+    await pingDb();
+    return Response.json({ ok: true, database: "cloudflare-d1" });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "unknown error";
+    return Response.json({ ok: false, error: message }, { status: 500 });
   }
 }

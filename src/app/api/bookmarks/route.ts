@@ -11,17 +11,21 @@ function readDeviceKey(value: string | null) {
   return value.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
 }
 
+async function listForDevice(deviceKey: string) {
+  const rows = await db
+    .select({ articleId: bookmarks.articleId })
+    .from(bookmarks)
+    .where(eq(bookmarks.deviceKey, deviceKey));
+  return rows.map((row) => row.articleId);
+}
+
 export async function GET(request: Request) {
   await ensureSeeded();
   const deviceKey = readDeviceKey(new URL(request.url).searchParams.get("deviceKey"));
   if (!deviceKey) {
     return NextResponse.json({ ok: true, articleIds: [] });
   }
-  const rows = await db
-    .select({ articleId: bookmarks.articleId })
-    .from(bookmarks)
-    .where(eq(bookmarks.deviceKey, deviceKey));
-  return NextResponse.json({ ok: true, articleIds: rows.map((row) => row.articleId) });
+  return NextResponse.json({ ok: true, articleIds: await listForDevice(deviceKey) });
 }
 
 export async function POST(request: Request) {
@@ -42,20 +46,12 @@ export async function POST(request: Request) {
   }
 
   if (payload.saved) {
-    await db
-      .insert(bookmarks)
-      .values({ deviceKey, articleId })
-      .onConflictDoNothing();
+    await db.insert(bookmarks).values({ deviceKey, articleId }).onConflictDoNothing();
   } else {
     await db
       .delete(bookmarks)
       .where(and(eq(bookmarks.deviceKey, deviceKey), eq(bookmarks.articleId, articleId)));
   }
 
-  const rows = await db
-    .select({ articleId: bookmarks.articleId })
-    .from(bookmarks)
-    .where(eq(bookmarks.deviceKey, deviceKey));
-
-  return NextResponse.json({ ok: true, articleIds: rows.map((row) => row.articleId) });
+  return NextResponse.json({ ok: true, articleIds: await listForDevice(deviceKey) });
 }

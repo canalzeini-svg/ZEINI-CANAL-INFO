@@ -1,4 +1,5 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, count, eq, sql } from "drizzle-orm";
+import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 import { db } from "@/db";
 import {
   articles,
@@ -23,36 +24,30 @@ export type SiteData = {
 
 let seedPromise: Promise<void> | null = null;
 
-async function runSeed() {
-  const [{ count }] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(articles);
+async function countTable(table: SQLiteTable) {
+  const rows = await db.select({ value: count() }).from(table);
+  return Number(rows[0]?.value ?? 0);
+}
 
-  if (count === 0) {
+async function runSeed() {
+  if ((await countTable(articles)) === 0) {
     await db.insert(articles).values(ARTICLES).onConflictDoNothing();
   }
-
-  const broadcastRows = await db.select({ id: broadcasts.id }).from(broadcasts);
-  if (broadcastRows.length === 0) {
+  if ((await countTable(broadcasts)) === 0) {
     await db.insert(broadcasts).values(BROADCASTS).onConflictDoNothing();
   }
-
-  const tickerRows = await db.select({ id: tickerItems.id }).from(tickerItems);
-  if (tickerRows.length === 0) {
+  if ((await countTable(tickerItems)) === 0) {
     await db.insert(tickerItems).values(TICKER);
   }
-
-  const scheduleRows = await db.select({ id: scheduleItems.id }).from(scheduleItems);
-  if (scheduleRows.length === 0) {
+  if ((await countTable(scheduleItems)) === 0) {
     await db.insert(scheduleItems).values(SCHEDULE);
   }
-
-  const radioRows = await db.select({ id: radioState.id }).from(radioState);
-  if (radioRows.length === 0) {
+  if ((await countTable(radioState)) === 0) {
     await db.insert(radioState).values({ isOnAir: true, listeners: 4820 });
   }
 }
 
+/** Initialise les données de démonstration une seule fois (idempotent). */
 export async function ensureSeeded() {
   if (!seedPromise) {
     seedPromise = runSeed().catch((error) => {
@@ -63,17 +58,21 @@ export async function ensureSeeded() {
   return seedPromise;
 }
 
+export async function countSubscribers() {
+  return countTable(subscribers);
+}
+
 export async function getSiteData(): Promise<SiteData> {
   await ensureSeeded();
 
-  const [articleRows, broadcastRows, tickerRows, scheduleRows, radioRows, subscriberRows] =
+  const [articleRows, broadcastRows, tickerRows, scheduleRows, radioRows, subscriberCount] =
     await Promise.all([
       db.select().from(articles).orderBy(asc(articles.publishedOrder)),
       db.select().from(broadcasts).orderBy(asc(broadcasts.sortOrder)),
       db.select().from(tickerItems).orderBy(asc(tickerItems.sortOrder)),
       db.select().from(scheduleItems).orderBy(asc(scheduleItems.sortOrder)),
       db.select().from(radioState).limit(1),
-      db.select({ count: sql<number>`count(*)::int` }).from(subscribers),
+      countSubscribers(),
     ]);
 
   const radio = radioRows[0];
@@ -85,7 +84,7 @@ export async function getSiteData(): Promise<SiteData> {
     schedule: scheduleRows,
     listeners: radio?.listeners ?? 4820,
     onAir: radio?.isOnAir ?? true,
-    subscriberCount: subscriberRows[0]?.count ?? 0,
+    subscriberCount,
   };
 }
 

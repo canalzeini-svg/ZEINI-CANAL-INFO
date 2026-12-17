@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     .update(radioState)
     .set({
       isOnAir: onAir,
-      listeners: sql`greatest(${radioState.listeners}, 1200)`,
+      listeners: sql`max(${radioState.listeners}, 1200)`,
       updatedAt: new Date(),
     })
     .where(eq(radioState.id, 1))

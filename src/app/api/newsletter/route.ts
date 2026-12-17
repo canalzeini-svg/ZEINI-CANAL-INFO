@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { subscribers } from "@/db/schema";
-import { ensureSeeded } from "@/lib/data";
+import { countSubscribers, ensureSeeded } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
 
@@ -28,13 +27,9 @@ export async function POST(request: Request) {
 
   await db.insert(subscribers).values({ email, locale }).onConflictDoNothing();
 
-  const [{ count }] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(subscribers);
-
   return NextResponse.json({
     ok: true,
     message: "Inscription confirmée au bulletin quotidien de ZEINI CANAL INFO !",
-    subscriberCount: count,
+    subscriberCount: await countSubscribers(),
   });
 }
