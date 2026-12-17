@@ -1,0 +1,18 @@
+{
+  "name": "ZEINI CANAL INFO — J'ai une nation qui m'attend",
+  "short_name": "ZEINI INFO",
+  "description": "Média d'information générale, reportages de proximité et débat citoyen — Sahara & Sahel. Direct TV 24/7.",
+  "lang": "fr",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F5F5F5",
+  "theme_color": "#062A4E",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

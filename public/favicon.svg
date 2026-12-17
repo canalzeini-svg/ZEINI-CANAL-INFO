@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="46 311 322 322">
+  <defs>
+    <linearGradient id="g" x1="56" y1="440" x2="358" y2="505" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#029BE0"/>
+      <stop offset="48%" stop-color="#077EC0"/>
+      <stop offset="100%" stop-color="#0B5C98"/>
+    </linearGradient>
+  </defs>
+  <circle cx="207" cy="472" r="151" fill="url(#g)"/>
+  <polygon points="157,379 303,472 157,565" fill="#FFF" stroke="#FFF" stroke-width="26" stroke-linejoin="round"/>
+</svg>

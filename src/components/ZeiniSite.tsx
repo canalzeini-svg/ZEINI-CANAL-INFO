@@ -1,0 +1,1259 @@
+"use client";
+/* eslint-disable @next/next/no-img-element */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import ZeiniLogo from "@/components/ZeiniLogo";
+import {
+  RUBRICS,
+  type ArticleRow,
+  type BroadcastRow,
+  type ScheduleRow,
+  type SiteData,
+} from "@/lib/site-types";
+
+const DEVICE_KEY_STORAGE = "zeini_device_key";
+const BOOKMARKS_STORAGE = "zeini_favs";
+
+type Lang = "FR" | "TMQ" | "AR";
+type SubmitState = { status: "idle" | "sending" | "ok" | "err"; message?: string };
+
+function formatNumber(value: number) {
+  try {
+    return new Intl.NumberFormat("fr-FR").format(value);
+  } catch {
+    return String(value);
+  }
+}
+
+export default function ZeiniSite({
+  articles,
+  broadcasts,
+  ticker,
+  schedule,
+  listeners: initialListeners,
+  subscriberCount: initialSubscribers,
+  radioOnAir = true,
+}: SiteData) {
+  const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [radioOn, setRadioOn] = useState(radioOnAir);
+  const [listeners, setListeners] = useState(initialListeners);
+  const [subscriberCount, setSubscriberCount] = useState(initialSubscribers);
+  const [tickerPaused, setTickerPaused] = useState(false);
+  const [lang, setLang] = useState<Lang>("FR");
+  const [rubric, setRubric] = useState("Tout");
+  const [onlyFavs, setOnlyFavs] = useState(false);
+  const [query, setQuery] = useState("");
+  const [bookmarks, setBookmarks] = useState<string[]>([]);
+  const [currentId, setCurrentId] = useState<string | null>(null);
+  const [selectedVideo, setSelectedVideo] = useState<string>(broadcasts[0]?.id ?? "v-live");
+  const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [today, setToday] = useState("Édition Quotidienne en Continu");
+  const [tipState, setTipState] = useState<SubmitState>({ status: "idle" });
+  const [newsState, setNewsState] = useState<SubmitState>({ status: "idle" });
+  const [speaking, setSpeaking] = useState(false);
+
+  const deviceKeyRef = useRef("");
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showToast = useCallback((text: string) => {
+    setToast({ text, key: Date.now() });
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 3600);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    try {
+      const formatted = new Intl.DateTimeFormat("fr-FR", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      }).format(new Date());
+      setToday(formatted.charAt(0).toUpperCase() + formatted.slice(1));
+    } catch {
+      /* keep fallback */
+    }
+  }, []);
+
+  useEffect(() => {
+    let key = "";
+    try {
+      key = window.localStorage.getItem(DEVICE_KEY_STORAGE) || "";
+      if (!key) {
+        key = `dev-${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
+        window.localStorage.setItem(DEVICE_KEY_STORAGE, key);
+      }
+    } catch {
+      key = `dev-${Math.random().toString(36).slice(2)}`;
+    }
+    deviceKeyRef.current = key;
+
+    let local: string[] = [];
+    try {
+      const raw = window.localStorage.getItem(BOOKMARKS_STORAGE);
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) local = parsed.filter((item) => typeof item === "string");
+    } catch {
+      local = [];
+    }
+    if (local.length) setBookmarks(local);
+
+    fetch(`/api/bookmarks?deviceKey=${encodeURIComponent(key)}`)
+      .then((response) => response.json())
+      .then((data: { articleIds?: string[] }) => {
+        if (Array.isArray(data.articleIds)) {
+          setBookmarks((prev) => Array.from(new Set([...prev, ...data.articleIds!])));
+        }
+      })
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      fetch("/api/radio")
+        .then((response) => response.json())
+        .then((data: { listeners?: number }) => {
+          if (typeof data.listeners === "number") setListeners(data.listeners);
+        })
+        .catch(() => undefined);
+    }, 20000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const playChime = useCallback(() => {
+    if (muted) return;
+    try {
+      const Ctx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      [523.25, 659.25, 783.99].forEach((frequency, index) => {
+        const oscillator = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const start = ctx.currentTime + index * 0.11;
+        oscillator.frequency.setValueAtTime(frequency, start);
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.exponentialRampToValueAtTime(0.04, start + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.36);
+        oscillator.connect(gain);
+        gain.connect(ctx.destination);
+        oscillator.start(start);
+        oscillator.stop(start + 0.38);
+      });
+      setTimeout(() => {
+        void ctx.close().catch(() => undefined);
+      }, 900);
+    } catch {
+      /* audio not available */
+    }
+  }, [muted]);
+
+  const currentVideo: BroadcastRow | undefined =
+    broadcasts.find((item) => item.id === selectedVideo) ?? broadcasts[0];
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return articles.filter((article) => {
+      if (onlyFavs && !bookmarks.includes(article.id)) return false;
+      if (rubric !== "Tout" && article.rubric !== rubric) return false;
+      if (q) {
+        const haystack = [article.title, article.subtitle, article.rubric, article.location, article.author]
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [articles, bookmarks, onlyFavs, query, rubric]);
+
+  const lead: ArticleRow | undefined = filtered[0];
+  const rest = filtered.slice(1);
+  const currentArticle: ArticleRow | null =
+    articles.find((article) => article.id === currentId) ?? null;
+
+  const go = useCallback((id: string) => {
+    setDrawerOpen(false);
+    const element = document.getElementById(id);
+    if (element) element.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
+
+  const togglePlay = useCallback(() => {
+    setPlaying((prev) => {
+      const next = !prev;
+      if (next) playChime();
+      return next;
+    });
+  }, [playChime]);
+
+  const selectVideo = useCallback(
+    (id: string) => {
+      setSelectedVideo(id);
+      setPlaying(true);
+    },
+    [],
+  );
+
+  const toggleRadio = useCallback(async () => {
+    const next = !radioOn;
+    setRadioOn(next);
+    if (next) playChime();
+    try {
+      const response = await fetch("/api/radio", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ onAir: next }),
+      });
+      const data = (await response.json()) as { listeners?: number };
+      if (typeof data.listeners === "number") setListeners(data.listeners);
+    } catch {
+      /* offline: keep local state */
+    }
+    showToast(next ? "Flux Radio ZEINI CANAL INFO activé." : "Flux Radio en pause.");
+  }, [playChime, radioOn, showToast]);
+
+  const toggleBookmark = useCallback(
+    (id: string) => {
+      setBookmarks((prev) => {
+        const saved = prev.includes(id);
+        const next = saved ? prev.filter((item) => item !== id) : [...prev, id];
+        try {
+          window.localStorage.setItem(BOOKMARKS_STORAGE, JSON.stringify(next));
+        } catch {
+          /* ignore */
+        }
+        const deviceKey = deviceKeyRef.current;
+        if (deviceKey) {
+          void fetch("/api/bookmarks", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ deviceKey, articleId: id, saved: !saved }),
+          }).catch(() => undefined);
+        }
+        showToast(saved ? "Article retiré des favoris." : "Article enregistré dans vos favoris.");
+        return next;
+      });
+    },
+    [showToast],
+  );
+
+  const openArticle = useCallback(
+    (id: string) => {
+      setCurrentId(id);
+      void fetch(`/api/articles/${encodeURIComponent(id)}/view`, { method: "POST" }).catch(
+        () => undefined,
+      );
+    },
+    [],
+  );
+
+  const closeArticle = useCallback(() => {
+    setCurrentId(null);
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeaking(false);
+  }, []);
+
+  const speak = useCallback(() => {
+    if (!currentArticle) return;
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      showToast("Synthèse vocale non supportée sur cet appareil.");
+      return;
+    }
+    if (window.speechSynthesis.speaking) {
+      window.speechSynthesis.cancel();
+      setSpeaking(false);
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(
+      `${currentArticle.title}. ${currentArticle.content.join(" ")}`,
+    );
+    utterance.lang = "fr-FR";
+    utterance.onend = () => setSpeaking(false);
+    window.speechSynthesis.speak(utterance);
+    setSpeaking(true);
+  }, [currentArticle, showToast]);
+
+  const setRubricAndScroll = useCallback((next: string) => {
+    setOnlyFavs(false);
+    setRubric(next);
+  }, []);
+
+  const resetFilters = useCallback(() => {
+    setOnlyFavs(false);
+    setRubric("Tout");
+    setQuery("");
+  }, []);
+
+  const submitTip = useCallback(
+    async (event: React.FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const data = new FormData(form);
+      setTipState({ status: "sending" });
+      try {
+        const response = await fetch("/api/tips", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: String(data.get("name") ?? ""),
+            location: String(data.get("location") ?? ""),
+            message: String(data.get("message") ?? ""),
+          }),
+        });
+        const payload = (await response.json()) as { ok?: boolean; message?: string; error?: string };
+        if (!response.ok || !payload.ok) {
+          setTipState({ status: "err", message: payload.error ?? "Envoi impossible pour le moment." });
+          return;
+        }
+        form.reset();
+        setTipState({ status: "ok", message: payload.message ?? "Merci pour votre contribution." });
+        showToast("Votre témoignage a bien été transmis à ZEINI CANAL INFO.");
+      } catch {
+        setTipState({ status: "err", message: "Réseau indisponible, réessayez dans un instant." });
+      }
+    },
+    [showToast],
+  );
+
+  const submitNewsletter = useCallback(
+    async (event: React.FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const data = new FormData(form);
+      setNewsState({ status: "sending" });
+      try {
+        const response = await fetch("/api/newsletter", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: String(data.get("email") ?? ""), locale: lang }),
+        });
+        const payload = (await response.json()) as {
+          ok?: boolean;
+          message?: string;
+          error?: string;
+          subscriberCount?: number;
+        };
+        if (!response.ok || !payload.ok) {
+          setNewsState({ status: "err", message: payload.error ?? "Inscription impossible." });
+          return;
+        }
+        form.reset();
+        setNewsState({ status: "ok", message: payload.message ?? "Inscription confirmée." });
+        if (typeof payload.subscriberCount === "number") setSubscriberCount(payload.subscriberCount);
+        showToast("Inscription confirmée au bulletin quotidien de ZEINI CANAL INFO !");
+      } catch {
+        setNewsState({ status: "err", message: "Réseau indisponible, réessayez dans un instant." });
+      }
+    },
+    [lang, showToast],
+  );
+
+  const downloadSvg = useCallback(() => {
+    const svg = document.getElementById("officialLogoSvg");
+    if (!svg) return;
+    const clone = svg.cloneNode(true) as SVGElement;
+    clone.setAttribute("width", "1080");
+    clone.setAttribute("height", "1080");
+    const source = new XMLSerializer().serializeToString(clone);
+    const url = URL.createObjectURL(new Blob([source], { type: "image/svg+xml;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "ZEINI-CANAL-INFO-Logo-Original.svg";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showToast("Logo SVG original téléchargé.");
+  }, [showToast]);
+
+  const downloadPng = useCallback(() => {
+    const svg = document.getElementById("officialLogoSvg");
+    if (!svg) return;
+    const clone = svg.cloneNode(true) as SVGElement;
+    clone.setAttribute("width", "1080");
+    clone.setAttribute("height", "1080");
+    const source = new XMLSerializer().serializeToString(clone);
+    const url = URL.createObjectURL(new Blob([source], { type: "image/svg+xml;charset=utf-8" }));
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1080;
+      canvas.height = 1080;
+      const context = canvas.getContext("2d");
+      if (!context) return;
+      context.fillStyle = "#F5F5F5";
+      context.fillRect(0, 0, 1080, 1080);
+      context.drawImage(image, 0, 0, 1080, 1080);
+      const link = document.createElement("a");
+      link.href = canvas.toDataURL("image/png");
+      link.download = "ZEINI-CANAL-INFO-Logo-Original.png";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast("Logo PNG HD (1080×1080) téléchargé.");
+    };
+    image.src = url;
+  }, [showToast]);
+
+  const langBannerText =
+    lang === "TMQ"
+      ? "ⵣⴰⵉⵏⵉ ⵢⴷⴰⴶ ⴰⵏ ⵀⴰⵐⴰⵏ — ZEINI CANAL INFO : Diffusion bilingue Français & Tamasheq"
+      : lang === "AR"
+        ? "زيني قناة معلومات — لدي أمة تنتظرني | ZEINI CANAL INFO : Information & Dialogue"
+        : "";
+
+  const favCount = bookmarks.length;
+
+  return (
+    <>
+      {/* Top Utility Bar */}
+      <div className="top-bar">
+        <div className="container top-bar-inner">
+          <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+            <span className="top-date">{today}</span>
+            <span className="top-motto">
+              | ⵣⴰⵉⵏⵉ ⵢⴷⴰⴶ ⴰⵏ ⵀⴰⵐⴰⵏ • « J’ai une nation qui m’attend »
+            </span>
+          </div>
+          <div className="top-actions">
+            <button
+              type="button"
+              className={`radio-pill${radioOn ? " active" : ""}`}
+              onClick={() => void toggleRadio()}
+              aria-pressed={radioOn}
+            >
+              📻 Radio · {formatNumber(listeners)}
+            </button>
+            <div className="lang-group">
+              {(["FR", "TMQ", "AR"] as Lang[]).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  className={`lang-btn${lang === code ? " active" : ""}`}
+                  onClick={() => setLang(code)}
+                >
+                  {code === "FR" ? "FR" : code === "TMQ" ? "ⵣ TMQ" : "عربي"}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Header */}
+      <header className="site-header">
+        <div className="container">
+          <div className="header-row">
+            <a
+              href="#top"
+              onClick={(event) => {
+                event.preventDefault();
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              title="ZEINI CANAL INFO"
+            >
+              <ZeiniLogo variant="header" gid="zeiniGradHeader" />
+            </a>
+            <nav className="desktop-nav">
+              <button type="button" className="nav-btn" onClick={() => go("direct-une")}>
+                À la Une
+              </button>
+              <button type="button" className="nav-btn" onClick={() => go("actualites")}>
+                Actualités &amp; Dossiers
+              </button>
+              <button type="button" className="nav-btn" onClick={() => go("grille-tv")}>
+                Grille TV
+              </button>
+              <button type="button" className="nav-btn" onClick={() => go("logo-officiel")}>
+                Logo Officiel
+              </button>
+              <button type="button" className="nav-btn" onClick={() => go("redaction")}>
+                Rédaction
+              </button>
+            </nav>
+            <div className="header-controls">
+              <div className="search-box">
+                <input
+                  type="text"
+                  value={query}
+                  placeholder="Rechercher un sujet…"
+                  aria-label="Rechercher un sujet"
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              </div>
+              <button
+                type="button"
+                className={`fav-header-btn${onlyFavs ? " active" : ""}`}
+                onClick={() => {
+                  setOnlyFavs((prev) => !prev);
+                  go("actualites");
+                }}
+              >
+                ★ Favoris ({favCount})
+              </button>
+              <button type="button" className="live-cta" onClick={() => go("direct-une")}>
+                <span className="pulse-dot" /> DIRECT
+              </button>
+              <button
+                type="button"
+                className="menu-toggle"
+                aria-label="Menu"
+                aria-expanded={drawerOpen}
+                onClick={() => setDrawerOpen((prev) => !prev)}
+              >
+                ☰
+              </button>
+            </div>
+          </div>
+          <div className={`mobile-drawer${drawerOpen ? " open" : ""}`}>
+            <div className="mobile-search">
+              <input
+                type="text"
+                value={query}
+                placeholder="Rechercher dans les éditions…"
+                aria-label="Rechercher dans les éditions"
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            </div>
+            <div className="mobile-nav-grid">
+              <button type="button" onClick={() => go("direct-une")}>
+                À la Une &amp; Direct
+              </button>
+              <button type="button" onClick={() => go("actualites")}>
+                Actualités &amp; Dossiers
+              </button>
+              <button type="button" onClick={() => go("grille-tv")}>
+                Grille des Programmes
+              </button>
+              <button type="button" onClick={() => go("logo-officiel")}>
+                Logo Original Officiel
+              </button>
+              <button type="button" onClick={() => go("redaction")}>
+                Rédaction &amp; Alertes
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOnlyFavs((prev) => !prev);
+                  go("actualites");
+                }}
+              >
+                ★ Mes Favoris
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* Flash Info Ticker */}
+      <div className="ticker-bar">
+        <div className="container ticker-inner">
+          <div className="ticker-label-wrap">
+            <span className="ticker-flash">FLASH</span>
+            <button
+              type="button"
+              className="ticker-pause"
+              aria-label="Mettre le fil en pause"
+              onClick={() => setTickerPaused((prev) => !prev)}
+            >
+              {tickerPaused ? "▶" : "⏸"}
+            </button>
+          </div>
+          <div className="ticker-viewport">
+            <div className={`ticker-track${tickerPaused ? " paused" : ""}`}>
+              {[...ticker, ...ticker].map((item, index) => (
+                <div className="ticker-item" key={`${item.id}-${index}`}>
+                  <span className={`ticker-badge${item.urgent ? " urgent" : ""}`}>{item.badge}</span>
+                  <span className="ticker-text">{item.text}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Multilingual Cultural Banner */}
+      <div className={`lang-banner${lang !== "FR" ? " show" : ""}`}>
+        <div className="container lang-banner-row">
+          <span>{langBannerText}</span>
+          <button type="button" className="link-btn" onClick={() => setLang("FR")}>
+            FR
+          </button>
+        </div>
+      </div>
+
+      <main id="top">
+        {/* SECTION 1: DIRECT TV & FIL CONTINU */}
+        <section id="direct-une" className="hero-section">
+          <div className="container hero-grid">
+            <div className="player-card">
+              <div className="player-top">
+                <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                  <span className={`live-pill${currentVideo?.isLive ? "" : " replay"}`}>
+                    <span className="pulse-dot" /> {currentVideo?.isLive ? "EN DIRECT" : "REPLAY HD"}
+                  </span>
+                  <span className="player-show">{currentVideo?.showName}</span>
+                </div>
+                <span className="player-viewers">
+                  {currentVideo?.isLive ? `${formatNumber(listeners)} spectateurs` : currentVideo?.viewers}
+                </span>
+              </div>
+              <div className={`player-screen${playing ? " playing" : ""}`}>
+                <img className="main-thumb" src={currentVideo?.thumbnail} alt={currentVideo?.title ?? ""} />
+                <div className="player-vignette" />
+                <div className="tv-bug">
+                  <ZeiniLogo variant="tvbug" gid="zeiniGradTvBug" />
+                </div>
+                <div className="canal-badge">📡 CANAL OFFICIEL</div>
+                <button
+                  type="button"
+                  className="play-overlay-btn"
+                  onClick={togglePlay}
+                  aria-label="Lecture / Pause"
+                >
+                  <span className="play-circle">{playing ? "⏸" : "▶"}</span>
+                </button>
+                <div className="synthe-desktop">
+                  <div className="synthe-kicker">
+                    {currentVideo ? `${currentVideo.rubric} • ${currentVideo.presenter}` : ""}
+                  </div>
+                  <h2 className="synthe-title">{currentVideo?.title}</h2>
+                </div>
+                <div className="player-controls">
+                  <button type="button" className="ctrl-btn" onClick={togglePlay}>
+                    {playing ? "⏸" : "▶"}
+                  </button>
+                  <div className="scrubber" aria-hidden="true">
+                    <div className="scrubber-fill" />
+                  </div>
+                  <span style={{ fontSize: 11, color: "#BAE6FD", fontWeight: 700 }}>
+                    {currentVideo?.duration}
+                  </span>
+                  <button
+                    type="button"
+                    className="ctrl-btn"
+                    aria-label={muted ? "Activer le son" : "Couper le son"}
+                    onClick={() => setMuted((prev) => !prev)}
+                  >
+                    {muted ? "🔇" : "🔊"}
+                  </button>
+                  <button
+                    type="button"
+                    className="ctrl-btn"
+                    aria-label="Copier le lien du direct"
+                    onClick={() => {
+                      if (typeof navigator !== "undefined" && navigator.clipboard) {
+                        void navigator.clipboard
+                          .writeText(window.location.href)
+                          .then(() => showToast("Lien du direct ZEINI CANAL INFO copié !"))
+                          .catch(() => showToast("Copie impossible sur ce navigateur."));
+                      } else {
+                        showToast("Lien du direct ZEINI CANAL INFO copié !");
+                      }
+                    }}
+                  >
+                    🔗
+                  </button>
+                </div>
+              </div>
+              <div className="synthe-mobile">
+                <div className="synthe-kicker">
+                  {currentVideo ? `${currentVideo.rubric} • ${currentVideo.presenter}` : ""}
+                </div>
+                <h2 style={{ fontSize: 14, fontWeight: 800, color: "#062A4E", marginTop: 3 }}>
+                  {currentVideo?.title}
+                </h2>
+              </div>
+              <div className="player-summary-box">
+                <p className="player-summary">{currentVideo?.summary}</p>
+                <div className="keypoints-grid">
+                  {(currentVideo?.keyPoints ?? []).map((point) => (
+                    <div className="kp-item" key={point}>
+                      ✓ {point}
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="vid-strip-wrap">
+                <div className="vid-strip-label">
+                  Sélectionner une édition vidéo sur ZEINI CANAL INFO
+                </div>
+                <div className="vid-strip">
+                  {broadcasts.map((video) => (
+                    <button
+                      key={video.id}
+                      type="button"
+                      className={`vid-card${video.id === selectedVideo ? " active" : ""}`}
+                      onClick={() => selectVideo(video.id)}
+                    >
+                      <div className="vid-thumb">
+                        <img src={video.thumbnail} alt={video.title} loading="lazy" />
+                        <span className={`vid-dur${video.isLive ? " live" : ""}`}>{video.duration}</span>
+                      </div>
+                      <div className="vid-show">{video.showName}</div>
+                      <div className="vid-name">{video.title}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <aside className="sidebar">
+              <div className="brand-side-card">
+                <div className="brand-side-logo">
+                  <ZeiniLogo variant="square" gid="zeiniGradSide" />
+                </div>
+                <div className="brand-side-foot">
+                  <span>🛡 Média Officiel Certifié</span>
+                  <button type="button" className="link-btn" onClick={() => go("logo-officiel")}>
+                    Charte &amp; Logo HD →
+                  </button>
+                </div>
+              </div>
+              <div className="wire-card">
+                <div className="wire-head">
+                  <span>● FIL D’INFORMATION CONTINU</span>
+                  <span style={{ color: "#BAE6FD" }}>24h/24</span>
+                </div>
+                <div>
+                  {ticker.map((item) => (
+                    <div className="wire-item" key={item.id}>
+                      <div className="wire-meta">
+                        <span className={`wire-time${item.urgent ? " urgent" : ""}`}>
+                          {item.urgent ? "EN DIRECT" : item.badge.split("•")[0]?.trim() ?? item.badge}
+                        </span>
+                        <span className="wire-tag">
+                          {item.badge.split("•")[1]?.trim() ?? "FLASH"}
+                        </span>
+                      </div>
+                      <p className="wire-desc">{item.text}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        {/* SECTION 2: ACTUALITÉS & DOSSIERS */}
+        <section id="actualites" className="news-section">
+          <div className="container">
+            <div className="sec-header">
+              <div>
+                <div className="sec-kicker">📰 RÉDACTION ZEINI CANAL INFO</div>
+                <h2 className="sec-title">Actualités, Reportages &amp; Grands Dossiers</h2>
+              </div>
+              <div className="rubric-pills">
+                {RUBRICS.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    className={`pill-btn${rubric === item ? " active" : ""}`}
+                    onClick={() => setRubricAndScroll(item)}
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {lead ? (
+              <>
+                <div className="lead-article" onClick={() => openArticle(lead.id)}>
+                  <div className="lead-img-wrap">
+                    <img src={lead.image} alt={lead.title} loading="lazy" />
+                    <span className="badge-une">À LA UNE • {lead.rubric}</span>
+                  </div>
+                  <div className="lead-body">
+                    <div>
+                      <div className="art-meta">
+                        {lead.publishedAt} • {lead.readTime}
+                      </div>
+                      <h3 className="lead-title">{lead.title}</h3>
+                      <p className="lead-sub">{lead.subtitle}</p>
+                    </div>
+                    <div className="lead-foot">
+                      <span>{lead.author}</span>
+                      <span className="read-link">Lire le dossier ↗</span>
+                    </div>
+                  </div>
+                </div>
+                {rest.length > 0 && (
+                  <div className="articles-grid">
+                    {rest.map((article) => {
+                      const saved = bookmarks.includes(article.id);
+                      return (
+                        <article
+                          className="art-card"
+                          key={article.id}
+                          onClick={() => openArticle(article.id)}
+                        >
+                          <div>
+                            <div className="art-img-wrap">
+                              <img src={article.image} alt={article.title} loading="lazy" />
+                              <span className="art-rubric">{article.rubric}</span>
+                              <button
+                                type="button"
+                                className={`bookmark-btn${saved ? " saved" : ""}`}
+                                aria-label={saved ? "Retirer des favoris" : "Ajouter aux favoris"}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  toggleBookmark(article.id);
+                                }}
+                              >
+                                ★
+                              </button>
+                            </div>
+                            <div className="art-content">
+                              <div className="art-meta">
+                                {article.location} • {article.publishedAt}
+                              </div>
+                              <h3 className="art-title">{article.title}</h3>
+                              <p className="art-sub">{article.subtitle}</p>
+                            </div>
+                          </div>
+                          <div className="art-footer">
+                            <span>
+                              {article.readTime} · {formatNumber(article.views)} lectures
+                            </span>
+                            <span className="read-link">Lire l’article ↗</span>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="empty-state">
+                <strong>Aucun article trouvé.</strong>
+                <br />
+                <button type="button" className="btn-navy" style={{ marginTop: 12 }} onClick={resetFilters}>
+                  Réinitialiser les filtres
+                </button>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* SECTION 3: GRILLE TV */}
+        <section id="grille-tv" className="schedule-sec">
+          <div className="container">
+            <div className="schedule-box">
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 12,
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: "#029BE0", letterSpacing: "0.08em" }}>
+                    PROGRAMMATION QUOTIDIENNE (GMT / UTC+1)
+                  </div>
+                  <h2 style={{ fontSize: 24, fontWeight: 800, marginTop: 4 }}>
+                    Grille Antenne de ZEINI CANAL INFO
+                  </h2>
+                </div>
+                <button type="button" className="live-cta" onClick={() => go("direct-une")}>
+                  📺 Regarder le direct
+                </button>
+              </div>
+              <div className="schedule-grid">
+                {schedule.map((item: ScheduleRow) => (
+                  <div className="schedule-card" key={item.id}>
+                    <span className="schedule-time">{item.timeLabel}</span>
+                    <h3 className="schedule-title">{item.title}</h3>
+                    <p className="schedule-format">{item.description}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* SECTION 4: LOGO ORIGINAL OFFICIEL */}
+        <section id="logo-officiel" className="logo-sec">
+          <div className="container logo-grid">
+            <div className="logo-frame">
+              <ZeiniLogo variant="square" gid="zeiniGradOfficial" svgId="officialLogoSvg" />
+            </div>
+            <div>
+              <div className="sec-kicker">✨ IDENTITÉ VISUELLE OFFICIELLE INTACTE</div>
+              <h2 className="sec-title" style={{ marginBottom: 12 }}>
+                Logo Original de ZEINI CANAL INFO
+              </h2>
+              <p style={{ fontSize: 14, color: "#334155", lineHeight: 1.65 }}>
+                Conformément à la charte d’origine du média, l’emblème officiel de{" "}
+                <strong>ZEINI CANAL INFO</strong> est intégré dans son intégralité stricte, sans aucune
+                altération : le cercle bleu dégradé au triangle de lecture blanc arrondi, l’inscription
+                supérieure en caractères Tifinagh (<strong>ⵣⴰⵉⵏⵉ ⵢⴷⴰⴶ ⴰⵏ ⵀⴰⵐⴰⵏ</strong>), le bloc
+                typographique empilé <strong>ZEINI CANAL INFO</strong> et la devise fondatrice{" "}
+                <em>« J’ai une nation qui m’attend »</em> sur son fond clair d’origine <code>#F5F5F5</code>.
+              </p>
+              <div className="swatches">
+                <div className="swatch">
+                  <strong>Bleu Marine</strong>
+                  <br />
+                  <code>#062A4E</code>
+                </div>
+                <div className="swatch">
+                  <strong>Azur Antenne</strong>
+                  <br />
+                  <code>#029BE0 → #0B5C98</code>
+                </div>
+                <div className="swatch">
+                  <strong>Fond Original</strong>
+                  <br />
+                  <code>#F5F5F5</code>
+                </div>
+              </div>
+              <div className="dl-row">
+                <button type="button" className="btn-navy" onClick={downloadPng}>
+                  ⬇ Télécharger PNG HD (1080×1080)
+                </button>
+                <button type="button" className="btn-light" onClick={downloadSvg}>
+                  ⬇ SVG Vectoriel
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* SECTION 5: RÉDACTION & NEWSLETTER */}
+        <section id="redaction" className="redac-sec">
+          <div className="container redac-grid">
+            <div className="form-card">
+              <div className="sec-kicker">💬 CORRESPONDANTS &amp; TÉMOINS CITOYENS</div>
+              <h3 style={{ fontSize: 20, fontWeight: 800, margin: "6px 0 8px" }}>
+                Transmettre une information à la rédaction
+              </h3>
+              <p style={{ fontSize: 13, color: "#475569", marginBottom: 14 }}>
+                Vous souhaitez signaler une initiative locale, un événement culturel ou un sujet de
+                terrain ? Notre cellule de vérification examine chaque témoignage.
+              </p>
+              <form onSubmit={(event) => void submitTip(event)}>
+                <div className="form-2col">
+                  <input className="field" name="name" type="text" placeholder="Votre nom ou pseudonyme" />
+                  <input className="field" name="location" type="text" placeholder="Ville / Région" />
+                </div>
+                <textarea
+                  className="field"
+                  name="message"
+                  rows={3}
+                  required
+                  placeholder="Décrivez votre information, initiative ou sujet de reportage…"
+                />
+                <button
+                  type="submit"
+                  className="btn-navy"
+                  disabled={tipState.status === "sending"}
+                >
+                  {tipState.status === "sending" ? "Envoi en cours…" : "✉ Envoyer à ZEINI CANAL INFO"}
+                </button>
+                {tipState.status === "ok" && (
+                  <p className="form-status ok">✓ {tipState.message}</p>
+                )}
+                {tipState.status === "err" && <p className="form-status err">⚠ {tipState.message}</p>}
+                <p className="form-hint">
+                  Les témoignages sont stockés dans notre base de rédaction et traités sous 24 h.
+                </p>
+              </form>
+            </div>
+            <div className="news-card-box">
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 800, color: "#7DD3FC", letterSpacing: "0.08em" }}>
+                  📬 LA LETTRE QUOTIDIENNE
+                </div>
+                <h3 style={{ fontSize: 21, fontWeight: 800, margin: "8px 0 10px" }}>
+                  Recevez chaque soir l’essentiel de ZEINI CANAL INFO
+                </h3>
+                <p style={{ fontSize: 13, color: "#E0F2FE", lineHeight: 1.6 }}>
+                  Les synthèses du Grand Journal de 20H, les grands entretiens « J’ai une nation qui
+                  m’attend » et nos reportages exclusifs directement dans votre boîte de réception.
+                </p>
+              </div>
+              <form
+                style={{ marginTop: 18, display: "flex", flexWrap: "wrap", gap: 8 }}
+                onSubmit={(event) => void submitNewsletter(event)}
+              >
+                <input
+                  type="email"
+                  name="email"
+                  required
+                  placeholder="Votre adresse e-mail…"
+                  style={{
+                    flex: 1,
+                    minWidth: 200,
+                    padding: "12px 14px",
+                    borderRadius: 12,
+                    border: "none",
+                    fontSize: 13,
+                    color: "#062A4E",
+                  }}
+                />
+                <button
+                  type="submit"
+                  className="live-cta"
+                  style={{ padding: "12px 18px" }}
+                  disabled={newsState.status === "sending"}
+                >
+                  {newsState.status === "sending" ? "Inscription…" : "S’abonner gratuitement"}
+                </button>
+                {newsState.status === "ok" && <p className="form-status ok">✓ {newsState.message}</p>}
+                {newsState.status === "err" && <p className="form-status err">⚠ {newsState.message}</p>}
+                <p className="form-hint" style={{ color: "#BAE6FD", width: "100%" }}>
+                  {formatNumber(subscriberCount)} abonnés reçoivent déjà la lettre quotidienne.
+                </p>
+              </form>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      {/* Official Footer */}
+      <footer className="site-footer">
+        <div className="container">
+          <div className="footer-grid">
+            <div>
+              <div className="footer-logo-box">
+                <ZeiniLogo variant="footer" gid="zeiniGradFooter" />
+              </div>
+              <p style={{ fontSize: 13, color: "#CBD5E1", maxWidth: 420, lineHeight: 1.6 }}>
+                <strong>ZEINI CANAL INFO</strong> — Média d’information générale, de reportages de
+                proximité, de débat citoyen et de valorisation culturelle. Fidèle à sa devise :{" "}
+                <em>« J’ai une nation qui m’attend »</em>.
+              </p>
+            </div>
+            <div>
+              <h4 style={{ fontSize: 11, fontWeight: 800, color: "#029BE0", textTransform: "uppercase", letterSpacing: "0.08em" }}>
+                Rubriques Éditoriales
+              </h4>
+              <ul className="footer-links">
+                {RUBRICS.filter((item) => item !== "Tout").map((item) => (
+                  <li key={item}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRubricAndScroll(item);
+                        go("actualites");
+                      }}
+                    >
+                      {item}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h4 style={{ fontSize: 11, fontWeight: 800, color: "#029BE0", textTransform: "uppercase", letterSpacing: "0.08em" }}>
+                Antenne &amp; Identité
+              </h4>
+              <ul className="footer-links">
+                <li>
+                  <button type="button" onClick={() => go("direct-une")}>
+                    Web TV Direct 24/7
+                  </button>
+                </li>
+                <li>
+                  <button type="button" onClick={() => go("grille-tv")}>
+                    Grille des Programmes
+                  </button>
+                </li>
+                <li>
+                  <button type="button" onClick={() => go("logo-officiel")}>
+                    Logo Original Officiel (HD)
+                  </button>
+                </li>
+                <li>
+                  <button type="button" onClick={() => go("redaction")}>
+                    Contacter la Rédaction
+                  </button>
+                </li>
+              </ul>
+            </div>
+          </div>
+          <div className="footer-bottom">
+            <span>© 2026 ZEINI CANAL INFO — J’ai une nation qui m’attend. Tous droits réservés.</span>
+            <span style={{ color: "#7DD3FC", fontWeight: 700 }}>ⵣⴰⵉⵏⵉ ⵢⴷⴰⴶ ⴰⵏ ⵀⴰⵐⴰⵏ</span>
+          </div>
+        </div>
+      </footer>
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav className="mobile-tabbar" aria-label="Navigation mobile">
+        <button
+          type="button"
+          className="tab-btn active"
+          onClick={() => go("direct-une")}
+        >
+          <span>📺</span>
+          <span>Direct</span>
+        </button>
+        <button
+          type="button"
+          className="tab-btn"
+          onClick={() => {
+            setOnlyFavs(false);
+            go("actualites");
+          }}
+        >
+          <span>📰</span>
+          <span>Actus</span>
+        </button>
+        <button type="button" className="tab-btn" onClick={() => go("grille-tv")}>
+          <span>🕒</span>
+          <span>Grille</span>
+        </button>
+        <button
+          type="button"
+          className="tab-btn"
+          onClick={() => {
+            setOnlyFavs((prev) => !prev);
+            go("actualites");
+          }}
+        >
+          <span>★</span>
+          <span>Favoris ({favCount})</span>
+        </button>
+        <button type="button" className="tab-btn" onClick={() => go("logo-officiel")}>
+          <span>✨</span>
+          <span>Logo HD</span>
+        </button>
+      </nav>
+
+      {/* Full Article Reader Modal */}
+      <div
+        className={`modal-backdrop${currentArticle ? " open" : ""}`}
+        onClick={closeArticle}
+        role="presentation"
+      >
+        <article className="modal-sheet" onClick={(event) => event.stopPropagation()}>
+          <div className="modal-top">
+            <ZeiniLogo variant="modal" gid="zeiniGradModal" />
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <button type="button" className="btn-navy" style={{ padding: "7px 12px", fontSize: 11 }} onClick={speak}>
+                {speaking ? "⏹ Arrêter" : "🔊 Écouter"}
+              </button>
+              <button
+                type="button"
+                className="btn-light"
+                style={{ padding: "7px 11px", fontSize: 12 }}
+                onClick={closeArticle}
+                aria-label="Fermer l’article"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+          <div className="modal-body">
+            {currentArticle && (
+              <>
+                <div className="sec-kicker" style={{ marginBottom: 8 }}>
+                  {currentArticle.rubric}
+                </div>
+                <h1 style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.3, color: "#062A4E" }}>
+                  {currentArticle.title}
+                </h1>
+                <p style={{ marginTop: 10, fontSize: 15, color: "#475569", lineHeight: 1.55 }}>
+                  {currentArticle.subtitle}
+                </p>
+                <div
+                  style={{
+                    margin: "14px 0",
+                    paddingTop: 12,
+                    borderTop: "1px solid #F1F5F9",
+                    fontSize: 12,
+                    color: "#64748B",
+                  }}
+                >
+                  <strong>{currentArticle.author}</strong> • {currentArticle.location} •{" "}
+                  {currentArticle.publishedAt} • {currentArticle.readTime} •{" "}
+                  {formatNumber(currentArticle.views)} lectures
+                </div>
+                <figure
+                  style={{
+                    margin: "16px 0",
+                    borderRadius: 14,
+                    overflow: "hidden",
+                    border: "1px solid #E2E8F0",
+                    background: "#F5F5F5",
+                  }}
+                >
+                  <img
+                    src={currentArticle.image}
+                    alt=""
+                    style={{ width: "100%", maxHeight: 340, objectFit: "cover" }}
+                  />
+                  <figcaption style={{ padding: "9px 14px", fontSize: 12, color: "#475569", fontStyle: "italic" }}>
+                    {currentArticle.imageCaption}
+                  </figcaption>
+                </figure>
+                <div className="modal-actions">
+                  <button
+                    type="button"
+                    className={bookmarks.includes(currentArticle.id) ? "btn-navy" : "btn-light"}
+                    onClick={() => toggleBookmark(currentArticle.id)}
+                  >
+                    {bookmarks.includes(currentArticle.id) ? "★ Dans vos favoris" : "☆ Ajouter aux favoris"}
+                  </button>
+                  <a
+                    className="btn-light"
+                    href={`/article/${currentArticle.id}`}
+                    style={{ textDecoration: "none", display: "inline-flex", alignItems: "center" }}
+                  >
+                    Page complète ↗
+                  </a>
+                </div>
+                {currentArticle.content.map((paragraph, index) => (
+                  <p className="editorial-p" key={index}>
+                    {paragraph}
+                  </p>
+                ))}
+                <div className="modal-tags">
+                  {currentArticle.tags.map((tag) => (
+                    <span className="modal-tag" key={tag}>
+                      #{tag}
+                    </span>
+                  ))}
+                </div>
+                <div
+                  style={{
+                    marginTop: 20,
+                    paddingTop: 14,
+                    borderTop: "1px solid #E2E8F0",
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: "#062A4E",
+                  }}
+                >
+                  © ZEINI CANAL INFO — J’ai une nation qui m’attend
+                </div>
+              </>
+            )}
+          </div>
+        </article>
+      </div>
+
+      {/* Toast */}
+      <div className={`toast${toast ? " show" : ""}`} role="status" aria-live="polite">
+        {toast ? `✓ ${toast.text}` : ""}
+      </div>
+    </>
+  );
+}
