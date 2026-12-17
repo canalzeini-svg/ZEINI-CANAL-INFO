@@ -31,3 +31,9 @@ yarn-error.log*
 # editor
 .vscode/
 .idea/
+
+# cloudflare / opennext
+.open-next/
+.wrangler/
+.dev.vars
+cloudflare-env.d.ts
