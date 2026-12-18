@@ -49,7 +49,7 @@ export default function ZeiniSite({
   const [radioOn, setRadioOn] = useState(radioOnAir);
   const [listeners, setListeners] = useState(initialListeners);
   const [subscriberCount, setSubscriberCount] = useState(initialSubscribers);
-  const [tickerPaused, setTickerPaused] = useState(false);
+  const [typeFilter, setTypeFilter] = useState<number | null>(null);
   const [lang, setLang] = useState<Lang>("FR");
   const [rubric, setRubric] = useState("Tout");
   const [onlyFavs, setOnlyFavs] = useState(false);
@@ -186,7 +186,7 @@ export default function ZeiniSite({
       }
       return true;
     });
-  }, [articles, bookmarks, onlyFavs, query, rubric]);
+  }, [articles, bookmarks, onlyFavs, query, rubric, typeFilter]);
 
   const lead: ArticleRow | undefined = filtered[0];
   const rest = filtered.slice(1);
@@ -305,6 +305,7 @@ export default function ZeiniSite({
     setOnlyFavs(false);
     setRubric("Tout");
     setQuery("");
+    setTypeFilter(null);
   }, []);
 
   const submitTip = useCallback(
@@ -569,29 +570,39 @@ export default function ZeiniSite({
         </div>
       </header>
 
-      {/* Flash Info Ticker */}
-      <div className="ticker-bar">
-        <div className="container ticker-inner">
-          <div className="ticker-label-wrap">
-            <span className="ticker-flash">FLASH</span>
+      {/* Types & genres des actualités */}
+      <div className="types-bar">
+        <div className="container types-bar-inner">
+          <span className="types-bar-label">🏷️ TYPES</span>
+          <div className="types-bar-list">
             <button
               type="button"
-              className="ticker-pause"
-              aria-label="Mettre le fil en pause"
-              onClick={() => setTickerPaused((prev) => !prev)}
+              className={`type-pill${typeFilter === null ? " active" : ""}`}
+              onClick={() => {
+                setTypeFilter(null);
+                go("actualites");
+              }}
             >
-              {tickerPaused ? "▶" : "⏸"}
+              Tous
             </button>
-          </div>
-          <div className="ticker-viewport">
-            <div className={`ticker-track${tickerPaused ? " paused" : ""}`}>
-              {[...ticker, ...ticker].map((item, index) => (
-                <div className="ticker-item" key={`${item.id}-${index}`}>
-                  <span className={`ticker-badge${item.urgent ? " urgent" : ""}`}>{item.badge}</span>
-                  <span className="ticker-text">{item.text}</span>
-                </div>
-              ))}
-            </div>
+            {types.map((type) => (
+              <button
+                key={type.id}
+                type="button"
+                className={`type-pill${typeFilter === type.id ? " active" : ""}`}
+                style={
+                  typeFilter === type.id
+                    ? { background: type.color, borderColor: type.color }
+                    : { color: type.color }
+                }
+                onClick={() => {
+                  setTypeFilter(typeFilter === type.id ? null : type.id);
+                  go("actualites");
+                }}
+              >
+                {type.icon} {type.name}
+              </button>
+            ))}
           </div>
         </div>
       </div>
