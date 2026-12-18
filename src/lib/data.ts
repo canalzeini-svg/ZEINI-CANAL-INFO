@@ -1,6 +1,7 @@
 import { asc, count, eq, sql } from "drizzle-orm";
 import type { SQLiteTable } from "drizzle-orm/sqlite-core";
-import { db } from "@/db";
+import { d1Raw, db } from "@/db";
+import { SCHEMA_STATEMENTS } from "@/db/ddl";
 import {
   articles,
   bookmarks,
@@ -19,6 +20,25 @@ export type DataSource = "d1" | "seed";
 export type SiteDataPayload = SiteData & { source: DataSource };
 
 let seedPromise: Promise<void> | null = null;
+let schemaPromise: Promise<void> | null = null;
+
+/**
+ * Crée les tables D1 si elles n'existent pas encore.
+ * Exécuté une seule fois par processus, avant le seed.
+ */
+async function ensureSchema() {
+  if (!schemaPromise) {
+    schemaPromise = (async () => {
+      for (const statement of SCHEMA_STATEMENTS) {
+        await d1Raw(statement);
+      }
+    })().catch((error) => {
+      schemaPromise = null;
+      throw error;
+    });
+  }
+  return schemaPromise;
+}
 
 async function countTable(table: SQLiteTable) {
   const rows = await db.select({ value: count() }).from(table);
@@ -26,6 +46,7 @@ async function countTable(table: SQLiteTable) {
 }
 
 async function runSeed() {
+  await ensureSchema();
   if ((await countTable(articles)) === 0) {
     await db.insert(articles).values(ARTICLES).onConflictDoNothing();
   }
