@@ -3,6 +3,18 @@ import { integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core
 
 const nowDefault = sql`(unixepoch())`;
 
+/** Types d'informations / classement des médias (Actualité, Reportage, Dossier…). */
+export const articleTypes = sqliteTable("article_types", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  description: text("description").notNull().default(""),
+  icon: text("icon").notNull().default("📰"),
+  color: text("color").notNull().default("#077EC0"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull().default(nowDefault),
+});
+
 export const articles = sqliteTable("articles", {
   id: text("id").primaryKey(),
   title: text("title").notNull(),
@@ -18,6 +30,7 @@ export const articles = sqliteTable("articles", {
   imageCaption: text("image_caption").notNull().default(""),
   content: text("content", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
   tags: text("tags", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
+  typeId: integer("type_id"),
   views: integer("views").notNull().default(0),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull().default(nowDefault),
 });
@@ -93,6 +106,7 @@ export const radioState = sqliteTable("radio_state", {
 });
 
 export type Article = typeof articles.$inferSelect;
+export type ArticleType = typeof articleTypes.$inferSelect;
 export type Broadcast = typeof broadcasts.$inferSelect;
 export type TickerItem = typeof tickerItems.$inferSelect;
 export type ScheduleItem = typeof scheduleItems.$inferSelect;

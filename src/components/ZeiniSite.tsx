@@ -5,6 +5,7 @@ import ZeiniLogo from "@/components/ZeiniLogo";
 import {
   RUBRICS,
   type ArticleRow,
+  type ArticleTypeRow,
   type BroadcastRow,
   type ScheduleRow,
   type SiteData,
@@ -33,10 +34,16 @@ export default function ZeiniSite({
   broadcasts,
   ticker,
   schedule,
+  types = [],
   listeners: initialListeners,
   subscriberCount: initialSubscribers,
   radioOnAir = true,
 }: SiteData) {
+  const typeById = useMemo(() => {
+    const map = new Map<number, ArticleTypeRow>();
+    types.forEach((type) => map.set(type.id, type));
+    return map;
+  }, [types]);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [radioOn, setRadioOn] = useState(radioOnAir);
@@ -779,7 +786,12 @@ export default function ZeiniSite({
                 <div className="lead-article" onClick={() => openArticle(lead.id)}>
                   <div className="lead-img-wrap">
                     <img src={lead.image} alt={lead.title} loading="lazy" />
-                    <span className="badge-une">À LA UNE • {lead.rubric}</span>
+                    <span className="badge-une">
+                      À LA UNE • {lead.rubric}
+                      {lead.typeId != null && typeById.get(lead.typeId)
+                        ? ` • ${typeById.get(lead.typeId)!.icon} ${typeById.get(lead.typeId)!.name}`
+                        : ""}
+                    </span>
                   </div>
                   <div className="lead-body">
                     <div>
@@ -1199,6 +1211,9 @@ export default function ZeiniSite({
               <>
                 <div className="sec-kicker" style={{ marginBottom: 8 }}>
                   {currentArticle.rubric}
+                  {currentArticle.typeId != null && typeById.get(currentArticle.typeId)
+                    ? ` • ${typeById.get(currentArticle.typeId)!.icon} ${typeById.get(currentArticle.typeId)!.name}`
+                    : ""}
                 </div>
                 <h1 style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.3, color: "#062A4E" }}>
                   {currentArticle.title}

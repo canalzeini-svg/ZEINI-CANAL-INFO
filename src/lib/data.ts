@@ -1,9 +1,10 @@
 import { asc, count, eq, sql } from "drizzle-orm";
 import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 import { d1Raw, db } from "@/db";
-import { SCHEMA_STATEMENTS } from "@/db/ddl";
+import { ensureArticleTypeColumn, SCHEMA_STATEMENTS } from "@/db/ddl";
 import {
   articles,
+  articleTypes,
   bookmarks,
   broadcasts,
   radioState,
@@ -11,7 +12,14 @@ import {
   subscribers,
   tickerItems,
 } from "@/db/schema";
-import { ARTICLES, BROADCASTS, SCHEDULE, TICKER } from "@/lib/seed-data";
+import {
+  ARTICLES,
+  ARTICLE_TYPES,
+  ARTICLE_TYPE_BY_ID,
+  BROADCASTS,
+  SCHEDULE,
+  TICKER,
+} from "@/lib/seed-data";
 import type { ArticleRow, SiteData } from "@/lib/site-types";
 
 /** Source des données affichées : la base D1, ou le contenu intégré en secours. */
@@ -32,6 +40,7 @@ async function ensureSchema() {
       for (const statement of SCHEMA_STATEMENTS) {
         await d1Raw(statement);
       }
+      await ensureArticleTypeColumn((statement) => d1Raw(statement));
     })().catch((error) => {
       schemaPromise = null;
       throw error;
@@ -47,9 +56,25 @@ async function countTable(table: SQLiteTable) {
 
 async function runSeed() {
   await ensureSchema();
-  if ((await countTable(articles)) === 0) {
-    await db.insert(articles).values(ARTICLES).onConflictDoNothing();
+
+  if ((await countTable(articleTypes)) === 0) {
+    await db.insert(articleTypes).values(ARTICLE_TYPES).onConflictDoNothing();
   }
+
+  const typeRows = await db.select().from(articleTypes);
+  const slugToId = new Map(typeRows.map((row) => [row.slug, row.id]));
+
+  if ((await countTable(articles)) === 0) {
+    const values = ARTICLES.map((article) => {
+      const { ...rest } = article;
+      return {
+        ...rest,
+        typeId: slugToId.get(ARTICLE_TYPE_BY_ID[article.id] ?? "") ?? null,
+      };
+    });
+    await db.insert(articles).values(values).onConflictDoNothing();
+  }
+
   if ((await countTable(broadcasts)) === 0) {
     await db.insert(broadcasts).values(BROADCASTS).onConflictDoNothing();
   }
@@ -81,11 +106,18 @@ export async function countSubscribers() {
 
 /** Contenu intégré utilisé quand D1 est indisponible. */
 function seedSiteData(): SiteDataPayload {
+  const types = ARTICLE_TYPES.map((type, index) => ({ id: index + 1, ...type }));
+  const slugToId = new Map(types.map((type) => [type.slug, type.id]));
   return {
-    articles: ARTICLES.map((article) => ({ ...article, views: 0 })) as ArticleRow[],
+    articles: ARTICLES.map((article) => ({
+      ...article,
+      typeId: slugToId.get(ARTICLE_TYPE_BY_ID[article.id] ?? "") ?? null,
+      views: 0,
+    })) as ArticleRow[],
     broadcasts: BROADCASTS,
     ticker: TICKER.map((item, index) => ({ id: index + 1, ...item })),
     schedule: SCHEDULE.map((item, index) => ({ id: index + 1, ...item })),
+    types,
     listeners: 4820,
     onAir: true,
     subscriberCount: 0,
@@ -100,12 +132,13 @@ export function describeError(error: unknown) {
 export async function getSiteData(): Promise<SiteDataPayload> {
   try {
     await ensureSeeded();
-    const [articleRows, broadcastRows, tickerRows, scheduleRows, radioRows, subscriberCount] =
+    const [articleRows, broadcastRows, tickerRows, scheduleRows, typeRows, radioRows, subscriberCount] =
       await Promise.all([
         db.select().from(articles).orderBy(asc(articles.publishedOrder)),
         db.select().from(broadcasts).orderBy(asc(broadcasts.sortOrder)),
         db.select().from(tickerItems).orderBy(asc(tickerItems.sortOrder)),
         db.select().from(scheduleItems).orderBy(asc(scheduleItems.sortOrder)),
+        db.select().from(articleTypes).orderBy(asc(articleTypes.sortOrder)),
         db.select().from(radioState).limit(1),
         countSubscribers(),
       ]);
@@ -116,6 +149,7 @@ export async function getSiteData(): Promise<SiteDataPayload> {
       broadcasts: broadcastRows,
       ticker: tickerRows,
       schedule: scheduleRows,
+      types: typeRows,
       listeners: radio?.listeners ?? 4820,
       onAir: radio?.isOnAir ?? true,
       subscriberCount,
@@ -135,7 +169,14 @@ export async function getArticle(id: string): Promise<ArticleRow | null> {
   } catch (error) {
     console.error("[zeini] lecture article en secours :", describeError(error));
     const found = ARTICLES.find((article) => article.id === id);
-    return found ? ({ ...found, views: 0 } as ArticleRow) : null;
+    if (!found) return null;
+    const types = ARTICLE_TYPES.map((type, index) => ({ id: index + 1, ...type }));
+    const slugToId = new Map(types.map((type) => [type.slug, type.id]));
+    return {
+      ...found,
+      typeId: slugToId.get(ARTICLE_TYPE_BY_ID[id] ?? "") ?? null,
+      views: 0,
+    } as ArticleRow;
   }
 }
 

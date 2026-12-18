@@ -1,3 +1,13 @@
+export type ArticleTypeRow = {
+  id: number;
+  name: string;
+  slug: string;
+  description: string;
+  icon: string;
+  color: string;
+  sortOrder: number;
+};
+
 export type ArticleRow = {
   id: string;
   title: string;
@@ -12,6 +22,7 @@ export type ArticleRow = {
   imageCaption: string;
   content: string[];
   tags: string[];
+  typeId: number | null;
   views: number;
 };
 
@@ -49,6 +60,7 @@ export type SiteData = {
   broadcasts: BroadcastRow[];
   ticker: TickerRow[];
   schedule: ScheduleRow[];
+  types: ArticleTypeRow[];
   listeners: number;
   subscriberCount: number;
   radioOnAir?: boolean;

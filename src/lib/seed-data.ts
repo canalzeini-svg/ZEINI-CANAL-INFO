@@ -350,3 +350,38 @@ export const RUBRICS = [
   "Économie & Eau",
   "Diaspora & Jeunesse",
 ];
+
+export type SeedArticleType = {
+  name: string;
+  slug: string;
+  description: string;
+  icon: string;
+  color: string;
+  sortOrder: number;
+};
+
+/** Classement des types d'informations (comme les rubriques d'un média). */
+export const ARTICLE_TYPES: SeedArticleType[] = [
+  { name: "Actualité", slug: "actualite", description: "Informations du jour, brèves et faits marquants.", icon: "📰", color: "#077EC0", sortOrder: 1 },
+  { name: "Reportage", slug: "reportage", description: "Enquêtes et reportages de terrain.", icon: "🎥", color: "#DC2626", sortOrder: 2 },
+  { name: "Grand Dossier", slug: "grand-dossier", description: "Analyses approfondies et dossiers thématiques.", icon: "📁", color: "#062A4E", sortOrder: 3 },
+  { name: "Interview", slug: "interview", description: "Entretiens exclusifs avec les acteurs de la société.", icon: "🎙️", color: "#7C3AED", sortOrder: 4 },
+  { name: "Éditorial", slug: "editorial", description: "Prises de position et tribunes de la rédaction.", icon: "✍️", color: "#B45309", sortOrder: 5 },
+  { name: "Communiqué", slug: "communique", description: "Annonces officielles et déclarations.", icon: "📢", color: "#059669", sortOrder: 6 },
+  { name: "Culture & Patrimoine", slug: "culture-patrimoine", description: "Culture, histoire, Tifinagh et patrimoine vivant.", icon: "🎭", color: "#DB2777", sortOrder: 7 },
+  { name: "Économie", slug: "economie", description: "Économie, eau, énergie et développement.", icon: "💰", color: "#0D9488", sortOrder: 8 },
+  { name: "Société", slug: "societe", description: "Vie sociale, éducation et vie quotidienne.", icon: "👥", color: "#2563EB", sortOrder: 9 },
+  { name: "Santé", slug: "sante", description: "Santé, médecine mobile et bien-être.", icon: "🏥", color: "#E11D48", sortOrder: 10 },
+  { name: "Éducation", slug: "education", description: "Écoles, jeunesse et formation.", icon: "🎓", color: "#65A30D", sortOrder: 11 },
+  { name: "Sport", slug: "sport", description: "Sport et activités physiques.", icon: "⚽", color: "#EA580C", sortOrder: 12 },
+];
+
+/** Type attribué à chaque article de démonstration (par slug). */
+export const ARTICLE_TYPE_BY_ID: Record<string, string> = {
+  "art-1": "editorial",
+  "art-2": "reportage",
+  "art-3": "actualite",
+  "art-4": "culture-patrimoine",
+  "art-5": "interview",
+  "art-6": "grand-dossier",
+};

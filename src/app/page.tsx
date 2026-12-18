@@ -12,6 +12,7 @@ export default async function HomePage() {
       broadcasts={data.broadcasts}
       ticker={data.ticker}
       schedule={data.schedule}
+      types={data.types}
       listeners={data.listeners}
       subscriberCount={data.subscriberCount}
       radioOnAir={data.onAir}
