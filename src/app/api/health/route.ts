@@ -1,5 +1,5 @@
-import { pingDb } from "@/db";
-import { describeError } from "@/lib/data";
+import { d1Raw, pingDb } from "@/db";
+import { describeError, ensureSeeded } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +10,17 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     await pingDb();
-    return Response.json({ ok: true, database: "cloudflare-d1", degraded: false });
+    await ensureSeeded();
+    const rows = await d1Raw(
+      "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'",
+    );
+    const tablesCount = Number(rows[0]?.[0] ?? 0);
+    return Response.json({
+      ok: true,
+      database: "cloudflare-d1",
+      degraded: false,
+      tables: tablesCount,
+    });
   } catch (error) {
     return Response.json({
       ok: true,
