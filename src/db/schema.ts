@@ -98,6 +98,19 @@ export const bookmarks = sqliteTable(
   (table) => [uniqueIndex("bookmarks_device_article_unique").on(table.deviceKey, table.articleId)],
 );
 
+/** Comptes administrateurs : le propriétaire (owner) ajoute les autres admins. */
+export const admins = sqliteTable(
+  "admins",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    email: text("email").notNull(),
+    passwordHash: text("password_hash").notNull(),
+    role: text("role").notNull().default("admin"),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull().default(nowDefault),
+  },
+  (table) => [uniqueIndex("admins_email_unique").on(table.email)],
+);
+
 export const radioState = sqliteTable("radio_state", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   isOnAir: integer("is_on_air", { mode: "boolean" }).notNull().default(true),

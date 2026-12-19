@@ -3,6 +3,7 @@ import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 import { d1Raw, db } from "@/db";
 import { ensureArticleTypeColumn, SCHEMA_STATEMENTS } from "@/db/ddl";
 import {
+  admins,
   articles,
   articleTypes,
   bookmarks,
@@ -17,6 +18,7 @@ import {
   ARTICLE_TYPES,
   ARTICLE_TYPE_BY_ID,
   BROADCASTS,
+  OWNER_ADMIN,
   SCHEDULE,
   TICKER,
 } from "@/lib/seed-data";
@@ -56,6 +58,10 @@ async function countTable(table: SQLiteTable) {
 
 async function runSeed() {
   await ensureSchema();
+
+  if ((await countTable(admins)) === 0) {
+    await db.insert(admins).values(OWNER_ADMIN).onConflictDoNothing();
+  }
 
   if ((await countTable(articleTypes)) === 0) {
     await db.insert(articleTypes).values(ARTICLE_TYPES).onConflictDoNothing();

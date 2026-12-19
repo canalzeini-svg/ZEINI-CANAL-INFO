@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
-import { checkPassword, isAdmin, setAdminCookie } from "@/lib/admin-auth";
+import { currentAdmin, loginAdmin } from "@/lib/admin-auth";
+import { describeError } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  return NextResponse.json({ ok: true, authenticated: await isAdmin() });
+  const admin = await currentAdmin();
+  return NextResponse.json({ ok: true, authenticated: admin !== null, admin });
 }
 
 export async function POST(request: Request) {
@@ -14,10 +16,20 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ ok: false, error: "Requête invalide." }, { status: 400 });
   }
-  const password = String((body as { password?: string })?.password ?? "");
-  if (!checkPassword(password)) {
-    return NextResponse.json({ ok: false, error: "Mot de passe incorrect." }, { status: 401 });
+  const payload = (body ?? {}) as { email?: string; password?: string };
+  try {
+    const admin = await loginAdmin(String(payload.email ?? ""), String(payload.password ?? ""));
+    if (!admin) {
+      return NextResponse.json(
+        { ok: false, error: "Email ou mot de passe incorrect." },
+        { status: 401 },
+      );
+    }
+    return NextResponse.json({ ok: true, admin });
+  } catch (error) {
+    return NextResponse.json(
+      { ok: false, error: `Connexion impossible : ${describeError(error)}` },
+      { status: 503 },
+    );
   }
-  await setAdminCookie();
-  return NextResponse.json({ ok: true });
 }

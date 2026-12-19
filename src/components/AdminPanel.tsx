@@ -3,7 +3,16 @@
 import { useCallback, useEffect, useState } from "react";
 import ZeiniLogo from "@/components/ZeiniLogo";
 
-type Tab = "overview" | "articles" | "types" | "broadcasts" | "ticker" | "schedule" | "tips" | "subscribers";
+type Tab =
+  | "overview"
+  | "articles"
+  | "types"
+  | "broadcasts"
+  | "ticker"
+  | "schedule"
+  | "tips"
+  | "subscribers"
+  | "admins";
 
 type AnyRow = Record<string, unknown> & { id: string | number };
 
@@ -41,7 +50,8 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-export default function AdminPanel() {
+export default function AdminPanel({ admin }: { admin: { id: number; email: string; role: string } }) {
+  const isOwner = admin.role === "owner";
   const [tab, setTab] = useState<Tab>("overview");
   const [stats, setStats] = useState<Record<string, number> | null>(null);
   const [rows, setRows] = useState<AnyRow[]>([]);
@@ -73,7 +83,9 @@ export default function AdminPanel() {
                     ? "schedule"
                     : nextTab === "tips"
                       ? "tips"
-                      : "subscribers";
+                      : nextTab === "admins"
+                        ? "admins"
+                        : "subscribers";
         const payload = await api(`/api/admin/${nextTab}`);
         setRows((payload[key] as AnyRow[]) ?? []);
         if (nextTab === "articles") {
@@ -178,6 +190,29 @@ export default function AdminPanel() {
     }
   }
 
+  async function createAdmin() {
+    setError(null);
+    try {
+      await api("/api/admin/admins", { method: "POST", body: JSON.stringify(form) });
+      setNotice("Administrateur créé. Il peut maintenant se connecter avec son e-mail et son mot de passe.");
+      setForm({});
+      await load(tab);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Création impossible.");
+    }
+  }
+
+  async function removeAdmin(row: AnyRow) {
+    if (!window.confirm(`Supprimer l'administrateur ${String(row.email)} ?`)) return;
+    try {
+      await api(`/api/admin/admins/${row.id}`, { method: "DELETE" });
+      setNotice("Administrateur supprimé.");
+      await load(tab);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Suppression impossible.");
+    }
+  }
+
   async function removeTipOrSubscriber(row: AnyRow) {
     if (!window.confirm("Supprimer cet élément ?")) return;
     try {
@@ -228,7 +263,7 @@ export default function AdminPanel() {
       </header>
 
       <nav style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "18px 0" }}>
-        {TABS.map((item) => (
+        {TABS.filter((item) => item.key !== "admins" || isOwner).map((item) => (
           <button
             key={item.key}
             type="button"
@@ -495,6 +530,65 @@ export default function AdminPanel() {
                 </div>
               ))}
               {rows.length === 0 && <p style={{ fontSize: 13, color: "#64748B" }}>Aucun élément.</p>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!loading && tab === "admins" && isOwner && (
+        <div style={{ display: "grid", gap: 18 }}>
+          <div className="form-card">
+            <h3 style={{ fontSize: 16, fontWeight: 800 }}>👑 Ajouter un administrateur</h3>
+            <p style={{ fontSize: 13, color: "#475569", marginTop: 6 }}>
+              Seul le propriétaire peut créer des comptes administrateurs. La personne pourra ensuite
+              se connecter avec son e-mail et son mot de passe.
+            </p>
+            <div style={{ display: "grid", gap: 10, marginTop: 14 }}>
+              <Field label="Adresse e-mail *">
+                <input className="field" type="email" value={String(form.email ?? "")} onChange={(e) => set("email", e.target.value)} placeholder="prenom.nom@exemple.com" />
+              </Field>
+              <Field label="Mot de passe * (8 caractères minimum)">
+                <input className="field" type="text" value={String(form.password ?? "")} onChange={(e) => set("password", e.target.value)} placeholder="Mot de passe de l'administrateur" />
+              </Field>
+              <Field label="Rôle">
+                <select className="field" value={String(form.role ?? "admin")} onChange={(e) => set("role", e.target.value)}>
+                  <option value="admin">Administrateur</option>
+                  <option value="owner">Propriétaire</option>
+                </select>
+              </Field>
+              <div>
+                <button type="button" className="btn-navy" onClick={() => void createAdmin()}>
+                  Créer le compte administrateur
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="form-card">
+            <h3 style={{ fontSize: 16, fontWeight: 800, marginBottom: 12 }}>
+              Comptes administrateurs ({rows.length})
+            </h3>
+            <div style={{ display: "grid", gap: 8 }}>
+              {rows.map((row) => (
+                <div
+                  key={String(row.id)}
+                  style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center", border: "1px solid #E2E8F0", borderRadius: 12, padding: "10px 12px", background: "#F8FAFC" }}
+                >
+                  <span style={{ fontSize: 13, fontWeight: 700 }}>
+                    {String(row.email)}{" "}
+                    <span style={{ color: "#077EC0", fontWeight: 800 }}>
+                      {String(row.role) === "owner" ? "👑 Propriétaire" : "Administrateur"}
+                    </span>
+                    {Number(row.id) === admin.id && <span style={{ color: "#64748B" }}> (vous)</span>}
+                  </span>
+                  {Number(row.id) !== admin.id && (
+                    <button type="button" className="btn-navy" style={{ padding: "6px 10px", fontSize: 12 }} onClick={() => void removeAdmin(row)}>
+                      Supprimer
+                    </button>
+                  )}
+                </div>
+              ))}
+              {rows.length === 0 && <p style={{ fontSize: 13, color: "#64748B" }}>Aucun compte.</p>}
             </div>
           </div>
         </div>

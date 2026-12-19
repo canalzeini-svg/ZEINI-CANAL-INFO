@@ -385,3 +385,15 @@ export const ARTICLE_TYPE_BY_ID: Record<string, string> = {
   "art-5": "interview",
   "art-6": "grand-dossier",
 };
+
+/**
+ * Compte propriétaire (premier administrateur).
+ * Le mot de passe est stocké haché (scrypt) — jamais en clair.
+ * Le propriétaire ajoute ensuite les autres administrateurs depuis /admin.
+ */
+export const OWNER_ADMIN = {
+  email: "canalzeini@gmail.com",
+  passwordHash:
+    "88e09ee7171b86ec78853dde6b775e8a:5338c51625a570428ae34d4f4670b391816d5a915fd051bb8d1f5083697cfdf3b01561e9e6093b25490171674dfa0c374efd27fc78dcc3e2e53427de062cc095",
+  role: "owner",
+};

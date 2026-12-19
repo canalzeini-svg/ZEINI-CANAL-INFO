@@ -4,6 +4,8 @@
  * (manuellement ou par un appel précédent) ne sont pas recréées.
  */
 export const SCHEMA_STATEMENTS: string[] = [
+  "CREATE TABLE IF NOT EXISTS `admins` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `email` text NOT NULL, `password_hash` text NOT NULL, `role` text DEFAULT 'admin' NOT NULL, `created_at` integer DEFAULT (unixepoch()) NOT NULL)",
+  "CREATE UNIQUE INDEX IF NOT EXISTS `admins_email_unique` ON `admins` (`email`)",
   "CREATE TABLE IF NOT EXISTS `article_types` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `name` text NOT NULL, `slug` text NOT NULL, `description` text DEFAULT '' NOT NULL, `icon` text DEFAULT '📰' NOT NULL, `color` text DEFAULT '#077EC0' NOT NULL, `sort_order` integer DEFAULT 0 NOT NULL, `created_at` integer DEFAULT (unixepoch()) NOT NULL)",
   "CREATE UNIQUE INDEX IF NOT EXISTS `article_types_slug_unique` ON `article_types` (`slug`)",
   "CREATE TABLE IF NOT EXISTS `articles` (`id` text PRIMARY KEY NOT NULL, `title` text NOT NULL, `subtitle` text NOT NULL, `rubric` text NOT NULL, `author` text NOT NULL, `location` text NOT NULL, `published_at` text NOT NULL, `published_order` integer DEFAULT 0 NOT NULL, `read_time` text NOT NULL, `featured` integer DEFAULT false NOT NULL, `image` text NOT NULL, `image_caption` text DEFAULT '' NOT NULL, `content` text DEFAULT '[]' NOT NULL, `tags` text DEFAULT '[]' NOT NULL, `type_id` integer, `views` integer DEFAULT 0 NOT NULL, `created_at` integer DEFAULT (unixepoch()) NOT NULL)",
