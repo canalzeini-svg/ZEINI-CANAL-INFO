@@ -4,6 +4,12 @@ import { db } from "@/db";
 import { articles, bookmarks } from "@/db/schema";
 import { requireAdmin } from "@/lib/admin-auth";
 import { describeError, ensureSeeded } from "@/lib/data";
+import {
+  computeReadTime,
+  isValidArticleImage,
+  normalizeParagraphs,
+  normalizeTags,
+} from "@/lib/article-utils";
 
 export const dynamic = "force-dynamic";
 
@@ -33,25 +39,91 @@ const TEXT_FIELDS = [
   "imageCaption",
 ] as const;
 
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const denied = await guard();
+  if (denied) return denied;
+  const { id } = await params;
+  const rows = await db.select().from(articles).where(eq(articles.id, id)).limit(1);
+  if (!rows[0]) {
+    return NextResponse.json({ ok: false, error: "Article introuvable." }, { status: 404 });
+  }
+  return NextResponse.json({ ok: true, article: rows[0] });
+}
+
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const denied = await guard();
   if (denied) return denied;
   const { id } = await params;
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const patch: Record<string, unknown> = {};
+
   for (const field of TEXT_FIELDS) {
-    if (typeof body?.[field] === "string") patch[field] = String(body[field]).trim();
+    if (typeof body?.[field] === "string") {
+      patch[field] = String(body[field]).trim();
+    }
   }
-  if (typeof body?.publishedOrder === "number") patch.publishedOrder = body.publishedOrder;
+
+  if ("title" in patch && !patch.title) {
+    return NextResponse.json(
+      { ok: false, error: "Le titre de l'article est requis." },
+      { status: 400 },
+    );
+  }
+  if ("subtitle" in patch && !patch.subtitle) {
+    return NextResponse.json(
+      { ok: false, error: "Le chapeau de l'article est requis." },
+      { status: 400 },
+    );
+  }
+  if ("image" in patch) {
+    const img = String(patch.image ?? "");
+    if (!isValidArticleImage(img)) {
+      return NextResponse.json(
+        { ok: false, error: "Photo invalide ou trop volumineuse (utilisez JPG/PNG/WEBP ou un lien https://)." },
+        { status: 400 },
+      );
+    }
+  }
+
+  if (body?.publishedOrder !== undefined && body?.publishedOrder !== null && String(body.publishedOrder).trim() !== "") {
+    const num = Number(body.publishedOrder);
+    if (Number.isFinite(num)) patch.publishedOrder = num;
+  }
   if (typeof body?.featured === "boolean") patch.featured = body.featured;
-  if (Array.isArray(body?.content)) patch.content = body.content;
-  if (Array.isArray(body?.tags)) patch.tags = body.tags;
-  if (body?.typeId === null || typeof body?.typeId === "number") patch.typeId = body.typeId;
+
+  if (body?.content !== undefined) {
+    const content = normalizeParagraphs(body.content);
+    if (content.length === 0) {
+      return NextResponse.json(
+        { ok: false, error: "Les détails de l'article doivent contenir au moins un paragraphe." },
+        { status: 400 },
+      );
+    }
+    patch.content = content;
+    if (!patch.readTime) {
+      patch.readTime = computeReadTime(String(patch.subtitle ?? ""), content);
+    }
+  }
+
+  if (body?.tags !== undefined) {
+    patch.tags = normalizeTags(body.tags);
+  }
+
+  if (body?.typeId === null || body?.typeId === "") {
+    patch.typeId = null;
+  } else if (body?.typeId !== undefined && Number.isFinite(Number(body.typeId))) {
+    patch.typeId = Number(body.typeId);
+  }
+
   if (!Object.keys(patch).length) {
     return NextResponse.json({ ok: false, error: "Aucune modification." }, { status: 400 });
   }
+
   const [row] = await db.update(articles).set(patch).where(eq(articles.id, id)).returning();
-  return NextResponse.json({ ok: true, article: row ?? null });
+  if (!row) {
+    return NextResponse.json({ ok: false, error: "Article introuvable." }, { status: 404 });
+  }
+  return NextResponse.json({ ok: true, article: row });
 }
 
 export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {

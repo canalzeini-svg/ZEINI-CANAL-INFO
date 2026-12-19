@@ -29,8 +29,9 @@ export async function d1Raw(sqlText: string, params: unknown[] = []): Promise<un
   const databaseId = readEnv("CLOUDFLARE_D1_DATABASE_ID");
   const token = readEnv("CLOUDFLARE_API_TOKEN");
 
+  const apiBase = (process.env.CLOUDFLARE_D1_API_BASE || "https://api.cloudflare.com").replace(/\/+$/, "");
   const response = await fetch(
-    `https://api.cloudflare.com/client/v4/accounts/${accountId}/d1/database/${databaseId}/raw`,
+    `${apiBase}/client/v4/accounts/${accountId}/d1/database/${databaseId}/raw`,
     {
       method: "POST",
       headers: {

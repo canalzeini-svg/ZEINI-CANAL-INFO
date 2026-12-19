@@ -1,4 +1,4 @@
-import { asc, count, eq, sql } from "drizzle-orm";
+import { asc, count, desc, eq, sql } from "drizzle-orm";
 import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 import { d1Raw, db } from "@/db";
 import { ensureArticleTypeColumn, SCHEMA_STATEMENTS } from "@/db/ddl";
@@ -140,7 +140,10 @@ export async function getSiteData(): Promise<SiteDataPayload> {
     await ensureSeeded();
     const [articleRows, broadcastRows, tickerRows, scheduleRows, typeRows, radioRows, subscriberCount] =
       await Promise.all([
-        db.select().from(articles).orderBy(asc(articles.publishedOrder)),
+        db
+          .select()
+          .from(articles)
+          .orderBy(desc(articles.featured), asc(articles.publishedOrder), desc(articles.createdAt)),
         db.select().from(broadcasts).orderBy(asc(broadcasts.sortOrder)),
         db.select().from(tickerItems).orderBy(asc(tickerItems.sortOrder)),
         db.select().from(scheduleItems).orderBy(asc(scheduleItems.sortOrder)),

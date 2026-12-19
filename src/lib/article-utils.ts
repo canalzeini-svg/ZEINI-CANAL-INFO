@@ -1,0 +1,53 @@
+const MAX_IMAGE_CHARS = 1_600_000;
+
+export function normalizeParagraphs(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw
+      .map((item) => String(item ?? "").trim())
+      .filter(Boolean);
+  }
+  if (typeof raw === "string") {
+    return raw
+      .split(/\n+/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+export function normalizeTags(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw
+      .map((tag) => String(tag ?? "").trim().replace(/^#+/, ""))
+      .filter(Boolean);
+  }
+  if (typeof raw === "string") {
+    return raw
+      .split(",")
+      .map((tag) => tag.trim().replace(/^#+/, ""))
+      .filter(Boolean);
+  }
+  return [];
+}
+
+export function isValidArticleImage(image: string): boolean {
+  if (!image || image.length > MAX_IMAGE_CHARS) return false;
+  return (
+    /^https?:\/\/\S+/i.test(image) ||
+    image.startsWith("/") ||
+    /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(image)
+  );
+}
+
+export function isArticleImageTooLarge(image: string): boolean {
+  return image.length > MAX_IMAGE_CHARS;
+}
+
+export function computeReadTime(subtitle: string, paragraphs: string[]): string {
+  const words = `${subtitle} ${paragraphs.join(" ")}`
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+  const minutes = Math.max(1, Math.ceil(words / 190));
+  return `${minutes} min de lecture`;
+}

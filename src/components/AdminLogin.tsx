@@ -75,7 +75,7 @@ export default function AdminLogin() {
           {pending ? "Connexion…" : "Se connecter"}
         </button>
         <p className="form-hint">
-          Les comptes administrateurs sont créés par le propriétaire du site, depuis l'onglet
+          Les comptes administrateurs sont créés par le propriétaire du site, depuis l&apos;onglet
           « Administrateurs » après connexion.
         </p>
       </form>

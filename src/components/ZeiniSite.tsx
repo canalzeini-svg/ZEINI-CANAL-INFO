@@ -1,6 +1,6 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import ZeiniLogo from "@/components/ZeiniLogo";
 import {
   RUBRICS,
@@ -20,6 +20,23 @@ const BOOKMARKS_STORAGE = "zeini_favs";
 
 type Lang = "FR" | "TMQ" | "AR";
 type SubmitState = { status: "idle" | "sending" | "ok" | "err"; message?: string };
+
+const FALLBACK_DATE = "Édition Quotidienne en Continu";
+const subscribeNoop = () => () => {};
+
+function getFormattedFrenchDate(): string {
+  try {
+    const formatted = new Intl.DateTimeFormat("fr-FR", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    }).format(new Date());
+    return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+  } catch {
+    return FALLBACK_DATE;
+  }
+}
 
 function formatNumber(value: number) {
   try {
@@ -59,7 +76,7 @@ export default function ZeiniSite({
   const [selectedVideo, setSelectedVideo] = useState<string>(broadcasts[0]?.id ?? "v-live");
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [today, setToday] = useState("Édition Quotidienne en Continu");
+  const today = useSyncExternalStore(subscribeNoop, getFormattedFrenchDate, () => FALLBACK_DATE);
   const [tipState, setTipState] = useState<SubmitState>({ status: "idle" });
   const [newsState, setNewsState] = useState<SubmitState>({ status: "idle" });
   const [speaking, setSpeaking] = useState(false);
@@ -83,20 +100,7 @@ export default function ZeiniSite({
   }, []);
 
   useEffect(() => {
-    try {
-      const formatted = new Intl.DateTimeFormat("fr-FR", {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-      }).format(new Date());
-      setToday(formatted.charAt(0).toUpperCase() + formatted.slice(1));
-    } catch {
-      /* keep fallback */
-    }
-  }, []);
-
-  useEffect(() => {
+    let cancelled = false;
     let key = "";
     try {
       key = window.localStorage.getItem(DEVICE_KEY_STORAGE) || "";
@@ -117,16 +121,23 @@ export default function ZeiniSite({
     } catch {
       local = [];
     }
-    if (local.length) setBookmarks(local);
 
     fetch(`/api/bookmarks?deviceKey=${encodeURIComponent(key)}`)
       .then((response) => response.json())
       .then((data: { articleIds?: string[] }) => {
-        if (Array.isArray(data.articleIds)) {
-          setBookmarks((prev) => Array.from(new Set([...prev, ...data.articleIds!])));
-        }
+        if (cancelled) return;
+        const remote = Array.isArray(data.articleIds) ? data.articleIds : [];
+        setBookmarks((prev) => Array.from(new Set([...prev, ...local, ...remote])));
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!cancelled && local.length > 0) {
+          setBookmarks((prev) => Array.from(new Set([...prev, ...local])));
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -177,6 +188,7 @@ export default function ZeiniSite({
     const q = query.trim().toLowerCase();
     return articles.filter((article) => {
       if (onlyFavs && !bookmarks.includes(article.id)) return false;
+      if (typeFilter !== null && article.typeId !== typeFilter) return false;
       if (rubric !== "Tout" && article.rubric !== rubric) return false;
       if (q) {
         const haystack = [article.title, article.subtitle, article.rubric, article.location, article.author]
@@ -831,7 +843,12 @@ export default function ZeiniSite({
                           <div>
                             <div className="art-img-wrap">
                               <img src={article.image} alt={article.title} loading="lazy" />
-                              <span className="art-rubric">{article.rubric}</span>
+                              <span className="art-rubric">
+                                {article.rubric}
+                                {article.typeId != null && typeById.get(article.typeId)
+                                  ? ` • ${typeById.get(article.typeId)!.icon} ${typeById.get(article.typeId)!.name}`
+                                  : ""}
+                              </span>
                               <button
                                 type="button"
                                 className={`bookmark-btn${saved ? " saved" : ""}`}
@@ -1119,6 +1136,16 @@ export default function ZeiniSite({
                   <button type="button" onClick={() => go("redaction")}>
                     Contacter la Rédaction
                   </button>
+                </li>
+                <li>
+                  <a href="/admin" style={{ color: "#CBD5E1", fontSize: 13, textDecoration: "none" }}>
+                    🔐 Espace Propriétaire / Admin
+                  </a>
+                </li>
+                <li>
+                  <a href="/admin/publier" style={{ color: "#7DD3FC", fontSize: 13, fontWeight: 700, textDecoration: "none" }}>
+                    ✍️ Publier une information
+                  </a>
                 </li>
               </ul>
             </div>

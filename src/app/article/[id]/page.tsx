@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import ArticleActions from "@/components/ArticleActions";
 import ZeiniLogo from "@/components/ZeiniLogo";
-import { getArticle, getSiteData, registerView } from "@/lib/data";
+import { getArticle, registerView } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
 

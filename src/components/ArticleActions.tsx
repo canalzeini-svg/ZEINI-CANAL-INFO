@@ -1,38 +1,43 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 
 const DEVICE_KEY_STORAGE = "zeini_device_key";
 const BOOKMARKS_STORAGE = "zeini_favs";
+const BOOKMARKS_EVENT = "zeini-bookmarks-change";
 
 type Props = { articleId: string; title: string; body: string };
 
+function readBookmarks(): string[] {
+  try {
+    const raw = window.localStorage.getItem(BOOKMARKS_STORAGE);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function subscribeBookmarks(onStoreChange: () => void) {
+  window.addEventListener("storage", onStoreChange);
+  window.addEventListener(BOOKMARKS_EVENT, onStoreChange);
+  return () => {
+    window.removeEventListener("storage", onStoreChange);
+    window.removeEventListener(BOOKMARKS_EVENT, onStoreChange);
+  };
+}
+
 export default function ArticleActions({ articleId, title, body }: Props) {
-  const [saved, setSaved] = useState(false);
+  const saved = useSyncExternalStore(
+    subscribeBookmarks,
+    () => readBookmarks().includes(articleId),
+    () => false,
+  );
   const [speaking, setSpeaking] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  useEffect(() => {
-    let local: string[] = [];
-    try {
-      const raw = window.localStorage.getItem(BOOKMARKS_STORAGE);
-      const parsed = raw ? JSON.parse(raw) : [];
-      if (Array.isArray(parsed)) local = parsed.filter((item) => typeof item === "string");
-    } catch {
-      local = [];
-    }
-    setSaved(local.includes(articleId));
-  }, [articleId]);
-
   const toggleBookmark = useCallback(() => {
-    let list: string[] = [];
-    try {
-      const raw = window.localStorage.getItem(BOOKMARKS_STORAGE);
-      const parsed = raw ? JSON.parse(raw) : [];
-      if (Array.isArray(parsed)) list = parsed.filter((item) => typeof item === "string");
-    } catch {
-      list = [];
-    }
+    const list = readBookmarks();
     const nextSaved = !list.includes(articleId);
     const next = nextSaved ? [...list, articleId] : list.filter((id) => id !== articleId);
     try {
@@ -40,7 +45,7 @@ export default function ArticleActions({ articleId, title, body }: Props) {
     } catch {
       /* ignore */
     }
-    setSaved(nextSaved);
+    window.dispatchEvent(new Event(BOOKMARKS_EVENT));
     setToast(nextSaved ? "Article enregistré dans vos favoris." : "Article retiré des favoris.");
 
     const deviceKey = window.localStorage.getItem(DEVICE_KEY_STORAGE) || "";
