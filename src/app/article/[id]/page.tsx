@@ -152,6 +152,11 @@ export default async function ArticlePage({ params }: PageProps) {
             <span>© 2026 ZEINI CANAL INFO — J’ai une nation qui m’attend. Tous droits réservés.</span>
             <span style={{ color: "#7DD3FC", fontWeight: 700 }}>ⵣⴰⵉⵏⵉ ⵢⴷⴰⴶ ⴰⵏ ⵀⴰⵐⴰⵏ</span>
           </div>
+          <div className="admin-corner-row">
+            <Link href="/admin" className="admin-corner-btn" title="Accès réservé à l'administration">
+              🔐 Admin
+            </Link>
+          </div>
         </div>
       </footer>
     </>

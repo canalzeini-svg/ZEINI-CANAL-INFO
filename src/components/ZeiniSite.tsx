@@ -1,5 +1,6 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AudioEmbedPlayer, VideoEmbedPlayer } from "@/components/MediaEmbed";
 import ZeiniLogo from "@/components/ZeiniLogo";
@@ -1363,16 +1364,6 @@ export default function ZeiniSite({
                     Contacter la Rédaction
                   </button>
                 </li>
-                <li>
-                  <a href="/admin" style={{ color: "#CBD5E1", fontSize: 13, textDecoration: "none" }}>
-                    🔐 Espace Propriétaire / Admin
-                  </a>
-                </li>
-                <li>
-                  <a href="/admin/publier" style={{ color: "#7DD3FC", fontSize: 13, fontWeight: 700, textDecoration: "none" }}>
-                    ✍️ Publier une information
-                  </a>
-                </li>
               </ul>
             </div>
             <div>
@@ -1400,6 +1391,11 @@ export default function ZeiniSite({
           <div className="footer-bottom">
             <span>© 2026 ZEINI CANAL INFO — J’ai une nation qui m’attend. Tous droits réservés.</span>
             <span style={{ color: "#7DD3FC", fontWeight: 700 }}>ⵣⴰⵉⵏⵉ ⵢⴷⴰⴶ ⴰⵏ ⵀⴰⵐⴰⵏ</span>
+          </div>
+          <div className="admin-corner-row">
+            <Link href="/admin" className="admin-corner-btn" title="Accès réservé à l'administration">
+              🔐 Admin
+            </Link>
           </div>
         </div>
       </footer>
