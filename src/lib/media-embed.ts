@@ -31,7 +31,7 @@ export type ParsedAudioEmbed =
       height: number;
     };
 
-export const CHUNK_RAW_BYTES = 384 * 1024; // 393 216 octets (multiple exact de 3 pour Base64 sans décalage)
+export const CHUNK_RAW_BYTES = 192 * 1024; // 196 608 octets (multiple exact de 3 pour Base64 rapide sur Vercel + D1)
 
 const TRUSTED_IFRAME_HOSTS = [
   "www.youtube.com",

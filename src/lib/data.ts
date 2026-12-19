@@ -78,7 +78,9 @@ async function runSeed() {
   }
 
   if ((await countTable(articleTypes)) === 0) {
-    await db.insert(articleTypes).values(ARTICLE_TYPES).onConflictDoNothing();
+    for (const typeItem of ARTICLE_TYPES) {
+      await db.insert(articleTypes).values(typeItem).onConflictDoNothing();
+    }
   }
 
   if ((await countTable(radioState)) === 0) {
@@ -93,22 +95,33 @@ async function runSeed() {
   const typeRows = await db.select().from(articleTypes);
   const slugToId = new Map(typeRows.map((row) => [row.slug, row.id]));
 
+  // Insérer ligne par ligne pour respecter la limite stricte de 100 paramètres liés par requête sur Cloudflare D1
   if ((await countTable(articles)) === 0) {
-    const values = ARTICLES.map((article) => ({
-      ...article,
-      typeId: slugToId.get(ARTICLE_TYPE_BY_ID[article.id] ?? "") ?? null,
-    }));
-    await db.insert(articles).values(values).onConflictDoNothing();
+    for (const article of ARTICLES) {
+      await db
+        .insert(articles)
+        .values({
+          ...article,
+          typeId: slugToId.get(ARTICLE_TYPE_BY_ID[article.id] ?? "") ?? null,
+        })
+        .onConflictDoNothing();
+    }
   }
 
   if ((await countTable(broadcasts)) === 0) {
-    await db.insert(broadcasts).values(BROADCASTS).onConflictDoNothing();
+    for (const broadcast of BROADCASTS) {
+      await db.insert(broadcasts).values(broadcast).onConflictDoNothing();
+    }
   }
   if ((await countTable(tickerItems)) === 0) {
-    await db.insert(tickerItems).values(TICKER);
+    for (const item of TICKER) {
+      await db.insert(tickerItems).values(item);
+    }
   }
   if ((await countTable(scheduleItems)) === 0) {
-    await db.insert(scheduleItems).values(SCHEDULE);
+    for (const item of SCHEDULE) {
+      await db.insert(scheduleItems).values(item);
+    }
   }
 }
 

@@ -51,7 +51,7 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
-  if (!Number.isInteger(chunkCount) || chunkCount < 1 || chunkCount > 160) {
+  if (!Number.isInteger(chunkCount) || chunkCount < 1 || chunkCount > 300) {
     return NextResponse.json({ ok: false, error: "Découpage du fichier invalide." }, { status: 400 });
   }
 
