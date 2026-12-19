@@ -1,4 +1,4 @@
-const MAX_IMAGE_CHARS = 1_600_000;
+const MAX_INLINE_IMAGE_CHARS = 2_000_000;
 
 export function normalizeParagraphs(raw: unknown): string[] {
   if (Array.isArray(raw)) {
@@ -31,16 +31,22 @@ export function normalizeTags(raw: unknown): string[] {
 }
 
 export function isValidArticleImage(image: string): boolean {
-  if (!image || image.length > MAX_IMAGE_CHARS) return false;
+  if (!image || image.length > MAX_INLINE_IMAGE_CHARS) return false;
   return (
     /^https?:\/\/\S+/i.test(image) ||
     image.startsWith("/") ||
-    /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(image)
+    /^data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=\s]+$/i.test(image)
   );
 }
 
 export function isArticleImageTooLarge(image: string): boolean {
-  return image.length > MAX_IMAGE_CHARS;
+  return image.length > MAX_INLINE_IMAGE_CHARS;
+}
+
+export function normalizeImageFit(raw: unknown): "cover" | "contain" | "natural" {
+  const val = String(raw ?? "").trim();
+  if (val === "contain" || val === "natural") return val;
+  return "cover";
 }
 
 export function computeReadTime(subtitle: string, paragraphs: string[]): string {

@@ -1,17 +1,22 @@
 import { asc, count, desc, eq, sql } from "drizzle-orm";
 import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 import { d1Raw, db } from "@/db";
-import { ensureArticleTypeColumn, SCHEMA_STATEMENTS } from "@/db/ddl";
+import { ensureMigratedColumns, SCHEMA_STATEMENTS } from "@/db/ddl";
 import {
   admins,
   articles,
   articleTypes,
+  audios,
   bookmarks,
   broadcasts,
+  mediaChunks,
+  mediaFiles,
   radioState,
   scheduleItems,
+  siteSettings,
   subscribers,
   tickerItems,
+  tips,
 } from "@/db/schema";
 import {
   ARTICLES,
@@ -33,16 +38,15 @@ let seedPromise: Promise<void> | null = null;
 let schemaPromise: Promise<void> | null = null;
 
 /**
- * Crée les tables D1 si elles n'existent pas encore.
- * Exécuté une seule fois par processus, avant le seed.
+ * Crée les tables D1 et migre les nouvelles colonnes si elles n'existent pas encore.
  */
-async function ensureSchema() {
+export async function ensureSchema() {
   if (!schemaPromise) {
     schemaPromise = (async () => {
       for (const statement of SCHEMA_STATEMENTS) {
         await d1Raw(statement);
       }
-      await ensureArticleTypeColumn((statement) => d1Raw(statement));
+      await ensureMigratedColumns((statement) => d1Raw(statement));
     })().catch((error) => {
       schemaPromise = null;
       throw error;
@@ -56,9 +60,19 @@ async function countTable(table: SQLiteTable) {
   return Number(rows[0]?.value ?? 0);
 }
 
+async function isDemoReset(): Promise<boolean> {
+  const rows = await db
+    .select()
+    .from(siteSettings)
+    .where(eq(siteSettings.key, "demo_reset"))
+    .limit(1);
+  return rows[0]?.value === "1";
+}
+
 async function runSeed() {
   await ensureSchema();
 
+  // Toujours garantir le compte propriétaire et les catégories de classement des médias
   if ((await countTable(admins)) === 0) {
     await db.insert(admins).values(OWNER_ADMIN).onConflictDoNothing();
   }
@@ -67,17 +81,23 @@ async function runSeed() {
     await db.insert(articleTypes).values(ARTICLE_TYPES).onConflictDoNothing();
   }
 
+  if ((await countTable(radioState)) === 0) {
+    await db.insert(radioState).values({ isOnAir: true, listeners: 4820 });
+  }
+
+  // Si le propriétaire a cliqué sur "Réinitialiser les tests", ne jamais réinsérer les exemples !
+  if (await isDemoReset()) {
+    return;
+  }
+
   const typeRows = await db.select().from(articleTypes);
   const slugToId = new Map(typeRows.map((row) => [row.slug, row.id]));
 
   if ((await countTable(articles)) === 0) {
-    const values = ARTICLES.map((article) => {
-      const { ...rest } = article;
-      return {
-        ...rest,
-        typeId: slugToId.get(ARTICLE_TYPE_BY_ID[article.id] ?? "") ?? null,
-      };
-    });
+    const values = ARTICLES.map((article) => ({
+      ...article,
+      typeId: slugToId.get(ARTICLE_TYPE_BY_ID[article.id] ?? "") ?? null,
+    }));
     await db.insert(articles).values(values).onConflictDoNothing();
   }
 
@@ -90,12 +110,9 @@ async function runSeed() {
   if ((await countTable(scheduleItems)) === 0) {
     await db.insert(scheduleItems).values(SCHEDULE);
   }
-  if ((await countTable(radioState)) === 0) {
-    await db.insert(radioState).values({ isOnAir: true, listeners: 4820 });
-  }
 }
 
-/** Initialise les données de démonstration une seule fois (idempotent). */
+/** Initialise les données de démonstration une seule fois (sauf si réinitialisées par le propriétaire). */
 export async function ensureSeeded() {
   if (!seedPromise) {
     seedPromise = runSeed().catch((error) => {
@@ -104,6 +121,40 @@ export async function ensureSeeded() {
     });
   }
   return seedPromise;
+}
+
+/**
+ * Réinitialise tous les contenus de test afin que le propriétaire démarre ses vraies publications.
+ * Conserve les comptes administrateurs (`admins`) et le classement des types de médias (`article_types`).
+ */
+export async function resetDemoData(options: { clearSubscribers?: boolean } = {}) {
+  await ensureSchema();
+
+  // Enregistrer le drapeau permanent pour empêcher le retour des données de démonstration
+  await d1Raw(
+    "INSERT INTO `site_settings` (`key`, `value`, `updated_at`) VALUES ('demo_reset', '1', unixepoch()) ON CONFLICT(`key`) DO UPDATE SET `value` = '1', `updated_at` = unixepoch()",
+  );
+
+  await db.delete(bookmarks);
+  await db.delete(articles);
+  await db.delete(broadcasts);
+  await db.delete(audios);
+  await db.delete(tickerItems);
+  await db.delete(scheduleItems);
+  await db.delete(tips);
+  await db.delete(mediaChunks);
+  await db.delete(mediaFiles);
+
+  if (options.clearSubscribers) {
+    await db.delete(subscribers);
+  }
+
+  // S'assurer que les types de classement restent disponibles pour les vraies publications
+  if ((await countTable(articleTypes)) === 0) {
+    await db.insert(articleTypes).values(ARTICLE_TYPES).onConflictDoNothing();
+  }
+
+  seedPromise = null;
 }
 
 export async function countSubscribers() {
@@ -121,12 +172,14 @@ function seedSiteData(): SiteDataPayload {
       views: 0,
     })) as ArticleRow[],
     broadcasts: BROADCASTS,
+    audios: [],
     ticker: TICKER.map((item, index) => ({ id: index + 1, ...item })),
     schedule: SCHEDULE.map((item, index) => ({ id: index + 1, ...item })),
     types,
     listeners: 4820,
     onAir: true,
     subscriberCount: 0,
+    demoReset: false,
     source: "seed",
   };
 }
@@ -138,30 +191,46 @@ export function describeError(error: unknown) {
 export async function getSiteData(): Promise<SiteDataPayload> {
   try {
     await ensureSeeded();
-    const [articleRows, broadcastRows, tickerRows, scheduleRows, typeRows, radioRows, subscriberCount] =
-      await Promise.all([
-        db
-          .select()
-          .from(articles)
-          .orderBy(desc(articles.featured), asc(articles.publishedOrder), desc(articles.createdAt)),
-        db.select().from(broadcasts).orderBy(asc(broadcasts.sortOrder)),
-        db.select().from(tickerItems).orderBy(asc(tickerItems.sortOrder)),
-        db.select().from(scheduleItems).orderBy(asc(scheduleItems.sortOrder)),
-        db.select().from(articleTypes).orderBy(asc(articleTypes.sortOrder)),
-        db.select().from(radioState).limit(1),
-        countSubscribers(),
-      ]);
+    const [
+      articleRows,
+      broadcastRows,
+      audioRows,
+      tickerRows,
+      scheduleRows,
+      typeRows,
+      radioRows,
+      subscriberCount,
+      demoWasReset,
+    ] = await Promise.all([
+      db
+        .select()
+        .from(articles)
+        .orderBy(desc(articles.featured), asc(articles.publishedOrder), desc(articles.createdAt)),
+      db.select().from(broadcasts).orderBy(asc(broadcasts.sortOrder)),
+      db
+        .select()
+        .from(audios)
+        .orderBy(desc(audios.isRadioLive), asc(audios.sortOrder), desc(audios.createdAt)),
+      db.select().from(tickerItems).orderBy(asc(tickerItems.sortOrder)),
+      db.select().from(scheduleItems).orderBy(asc(scheduleItems.sortOrder)),
+      db.select().from(articleTypes).orderBy(asc(articleTypes.sortOrder)),
+      db.select().from(radioState).limit(1),
+      countSubscribers(),
+      isDemoReset(),
+    ]);
 
     const radio = radioRows[0];
     return {
       articles: articleRows,
       broadcasts: broadcastRows,
+      audios: audioRows,
       ticker: tickerRows,
       schedule: scheduleRows,
       types: typeRows,
       listeners: radio?.listeners ?? 4820,
       onAir: radio?.isOnAir ?? true,
       subscriberCount,
+      demoReset: demoWasReset,
       source: "d1",
     };
   } catch (error) {

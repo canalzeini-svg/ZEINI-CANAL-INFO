@@ -1,11 +1,13 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { AudioEmbedPlayer, VideoEmbedPlayer } from "@/components/MediaEmbed";
 import ZeiniLogo from "@/components/ZeiniLogo";
 import {
   RUBRICS,
   type ArticleRow,
   type ArticleTypeRow,
+  type AudioRow,
   type BroadcastRow,
   type ScheduleRow,
   type SiteData,
@@ -49,6 +51,7 @@ function formatNumber(value: number) {
 export default function ZeiniSite({
   articles,
   broadcasts,
+  audios = [],
   ticker,
   schedule,
   types = [],
@@ -83,6 +86,11 @@ export default function ZeiniSite({
 
   const deviceKeyRef = useRef("");
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const radioAudioRef = useRef<HTMLAudioElement | null>(null);
+  const liveRadioTrack: AudioRow | undefined = useMemo(
+    () => audios.find((a) => a.isRadioLive) ?? audios[0],
+    [audios],
+  );
 
   const showToast = useCallback((text: string) => {
     setToast({ text, key: Date.now() });
@@ -230,7 +238,15 @@ export default function ZeiniSite({
   const toggleRadio = useCallback(async () => {
     const next = !radioOn;
     setRadioOn(next);
-    if (next) playChime();
+    if (radioAudioRef.current && liveRadioTrack?.audioUrl) {
+      if (next) {
+        radioAudioRef.current.play().catch(() => playChime());
+      } else {
+        radioAudioRef.current.pause();
+      }
+    } else if (next) {
+      playChime();
+    }
     try {
       const response = await fetch("/api/radio", {
         method: "POST",
@@ -243,7 +259,7 @@ export default function ZeiniSite({
       /* offline: keep local state */
     }
     showToast(next ? "Flux Radio ZEINI CANAL INFO activé." : "Flux Radio en pause.");
-  }, [playChime, radioOn, showToast]);
+  }, [liveRadioTrack, playChime, radioOn, showToast]);
 
   const toggleBookmark = useCallback(
     (id: string) => {
@@ -453,14 +469,22 @@ export default function ZeiniSite({
             </span>
           </div>
           <div className="top-actions">
-            <button
-              type="button"
-              className={`radio-pill${radioOn ? " active" : ""}`}
-              onClick={() => void toggleRadio()}
-              aria-pressed={radioOn}
-            >
-              📻 Radio · {formatNumber(listeners)}
-            </button>
+              {liveRadioTrack?.audioUrl ? (
+                <audio
+                  ref={radioAudioRef}
+                  src={liveRadioTrack.audioUrl}
+                  preload="none"
+                  muted={muted}
+                />
+              ) : null}
+              <button
+                type="button"
+                className={`radio-pill${radioOn ? " active" : ""}`}
+                onClick={() => void toggleRadio()}
+                aria-pressed={radioOn}
+              >
+                📻 Radio · {formatNumber(listeners)}
+              </button>
             <div className="lang-group">
               {(["FR", "TMQ", "AR"] as Lang[]).map((code) => (
                 <button
@@ -636,113 +660,193 @@ export default function ZeiniSite({
             <div className="player-card">
               <div className="player-top">
                 <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                  <span className={`live-pill${currentVideo?.isLive ? "" : " replay"}`}>
-                    <span className="pulse-dot" /> {currentVideo?.isLive ? "EN DIRECT" : "REPLAY HD"}
+                  <span className={`live-pill${currentVideo?.isLive ?? true ? "" : " replay"}`}>
+                    <span className="pulse-dot" />{" "}
+                    {currentVideo ? (currentVideo.isLive ? "EN DIRECT" : "REPLAY HD") : "ANTENNE OFFICIELLE"}
                   </span>
-                  <span className="player-show">{currentVideo?.showName}</span>
+                  <span className="player-show">
+                    {currentVideo?.showName ?? "ZEINI CANAL INFO • WEB TV 24/7"}
+                  </span>
                 </div>
                 <span className="player-viewers">
-                  {currentVideo?.isLive ? `${formatNumber(listeners)} spectateurs` : currentVideo?.viewers}
+                  {currentVideo?.isLive ?? true
+                    ? `${formatNumber(listeners)} spectateurs`
+                    : currentVideo?.viewers}
                 </span>
               </div>
-              <div className={`player-screen${playing ? " playing" : ""}`}>
-                <img className="main-thumb" src={currentVideo?.thumbnail} alt={currentVideo?.title ?? ""} />
-                <div className="player-vignette" />
-                <div className="tv-bug">
-                  <ZeiniLogo variant="tvbug" gid="zeiniGradTvBug" />
+
+              {currentVideo?.videoUrl && playing ? (
+                <div style={{ background: "#000000" }}>
+                  <VideoEmbedPlayer
+                    url={currentVideo.videoUrl}
+                    title={currentVideo.title}
+                    poster={currentVideo.thumbnail}
+                    autoPlay
+                    compact
+                  />
                 </div>
-                <div className="canal-badge">📡 CANAL OFFICIEL</div>
-                <button
-                  type="button"
-                  className="play-overlay-btn"
-                  onClick={togglePlay}
-                  aria-label="Lecture / Pause"
-                >
-                  <span className="play-circle">{playing ? "⏸" : "▶"}</span>
-                </button>
-                <div className="synthe-desktop">
-                  <div className="synthe-kicker">
-                    {currentVideo ? `${currentVideo.rubric} • ${currentVideo.presenter}` : ""}
+              ) : (
+                <div className={`player-screen${playing ? " playing" : ""}`}>
+                  {currentVideo?.thumbnail ? (
+                    <img
+                      className="main-thumb"
+                      src={currentVideo.thumbnail}
+                      alt={currentVideo.title}
+                    />
+                  ) : (
+                    <div
+                      style={{
+                        width: "100%",
+                        height: "100%",
+                        display: "grid",
+                        placeItems: "center",
+                        padding: 24,
+                        background: "linear-gradient(135deg, #041C35, #062A4E)",
+                      }}
+                    >
+                      <div style={{ maxWidth: 260, borderRadius: 14, overflow: "hidden" }}>
+                        <ZeiniLogo variant="square" gid="zeiniGradStandby" />
+                      </div>
+                    </div>
+                  )}
+                  <div className="player-vignette" />
+                  <div className="tv-bug">
+                    <ZeiniLogo variant="tvbug" gid="zeiniGradTvBug" />
                   </div>
-                  <h2 className="synthe-title">{currentVideo?.title}</h2>
-                </div>
-                <div className="player-controls">
-                  <button type="button" className="ctrl-btn" onClick={togglePlay}>
-                    {playing ? "⏸" : "▶"}
-                  </button>
-                  <div className="scrubber" aria-hidden="true">
-                    <div className="scrubber-fill" />
-                  </div>
-                  <span style={{ fontSize: 11, color: "#BAE6FD", fontWeight: 700 }}>
-                    {currentVideo?.duration}
-                  </span>
+                  <div className="canal-badge">📡 CANAL OFFICIEL</div>
                   <button
                     type="button"
-                    className="ctrl-btn"
-                    aria-label={muted ? "Activer le son" : "Couper le son"}
-                    onClick={() => setMuted((prev) => !prev)}
+                    className="play-overlay-btn"
+                    onClick={togglePlay}
+                    aria-label="Lecture / Pause"
                   >
-                    {muted ? "🔇" : "🔊"}
+                    <span className="play-circle">{playing ? "⏸" : "▶"}</span>
                   </button>
-                  <button
-                    type="button"
-                    className="ctrl-btn"
-                    aria-label="Copier le lien du direct"
-                    onClick={() => {
-                      if (typeof navigator !== "undefined" && navigator.clipboard) {
-                        void navigator.clipboard
-                          .writeText(window.location.href)
-                          .then(() => showToast("Lien du direct ZEINI CANAL INFO copié !"))
-                          .catch(() => showToast("Copie impossible sur ce navigateur."));
-                      } else {
-                        showToast("Lien du direct ZEINI CANAL INFO copié !");
-                      }
-                    }}
-                  >
-                    🔗
-                  </button>
+                  <div className="synthe-desktop">
+                    <div className="synthe-kicker">
+                      {currentVideo
+                        ? `${currentVideo.rubric} • ${currentVideo.presenter}`
+                        : "ZEINI CANAL INFO • J’ai une nation qui m’attend"}
+                    </div>
+                    <h2 className="synthe-title">
+                      {currentVideo?.title ?? "Antenne officielle ZEINI CANAL INFO"}
+                    </h2>
+                  </div>
+                  <div className="player-controls">
+                    <button type="button" className="ctrl-btn" onClick={togglePlay}>
+                      {playing ? "⏸" : "▶"}
+                    </button>
+                    <div className="scrubber" aria-hidden="true">
+                      <div className="scrubber-fill" />
+                    </div>
+                    <span style={{ fontSize: 11, color: "#BAE6FD", fontWeight: 700 }}>
+                      {currentVideo?.duration ?? "DIRECT"}
+                    </span>
+                    <button
+                      type="button"
+                      className="ctrl-btn"
+                      aria-label={muted ? "Activer le son" : "Couper le son"}
+                      onClick={() => setMuted((prev) => !prev)}
+                    >
+                      {muted ? "🔇" : "🔊"}
+                    </button>
+                    <button
+                      type="button"
+                      className="ctrl-btn"
+                      aria-label="Copier le lien du direct"
+                      onClick={() => {
+                        if (typeof navigator !== "undefined" && navigator.clipboard) {
+                          void navigator.clipboard
+                            .writeText(window.location.href)
+                            .then(() => showToast("Lien du direct ZEINI CANAL INFO copié !"))
+                            .catch(() => showToast("Copie impossible sur ce navigateur."));
+                        } else {
+                          showToast("Lien du direct ZEINI CANAL INFO copié !");
+                        }
+                      }}
+                    >
+                      🔗
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
+
               <div className="synthe-mobile">
                 <div className="synthe-kicker">
-                  {currentVideo ? `${currentVideo.rubric} • ${currentVideo.presenter}` : ""}
+                  {currentVideo
+                    ? `${currentVideo.rubric} • ${currentVideo.presenter}`
+                    : "ZEINI CANAL INFO"}
                 </div>
                 <h2 style={{ fontSize: 14, fontWeight: 800, color: "#062A4E", marginTop: 3 }}>
-                  {currentVideo?.title}
+                  {currentVideo?.title ?? "Antenne officielle ZEINI CANAL INFO"}
                 </h2>
               </div>
-              <div className="player-summary-box">
-                <p className="player-summary">{currentVideo?.summary}</p>
-                <div className="keypoints-grid">
-                  {(currentVideo?.keyPoints ?? []).map((point) => (
-                    <div className="kp-item" key={point}>
-                      ✓ {point}
+
+              {currentVideo && (
+                <div className="player-summary-box">
+                  <p className="player-summary">{currentVideo.summary}</p>
+                  {currentVideo.audioUrl ? (
+                    <div style={{ marginTop: 12 }}>
+                      <AudioEmbedPlayer
+                        url={currentVideo.audioUrl}
+                        title={currentVideo.title}
+                        subtitle={currentVideo.presenter}
+                      />
                     </div>
-                  ))}
+                  ) : null}
+                  {(currentVideo.keyPoints ?? []).length > 0 && (
+                    <div className="keypoints-grid">
+                      {(currentVideo.keyPoints ?? []).map((point) => (
+                        <div className="kp-item" key={point}>
+                          ✓ {point}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              </div>
-              <div className="vid-strip-wrap">
-                <div className="vid-strip-label">
-                  Sélectionner une édition vidéo sur ZEINI CANAL INFO
+              )}
+
+              {broadcasts.length > 0 && (
+                <div className="vid-strip-wrap">
+                  <div className="vid-strip-label">
+                    Sélectionner une édition vidéo sur ZEINI CANAL INFO
+                  </div>
+                  <div className="vid-strip">
+                    {broadcasts.map((video) => (
+                      <button
+                        key={video.id}
+                        type="button"
+                        className={`vid-card${video.id === selectedVideo ? " active" : ""}`}
+                        onClick={() => selectVideo(video.id)}
+                      >
+                        <div className="vid-thumb">
+                          {video.thumbnail ? (
+                            <img src={video.thumbnail} alt={video.title} loading="lazy" />
+                          ) : (
+                            <div
+                              style={{
+                                width: "100%",
+                                height: "100%",
+                                display: "grid",
+                                placeItems: "center",
+                                color: "#BAE6FD",
+                                fontSize: 22,
+                              }}
+                            >
+                              🎬
+                            </div>
+                          )}
+                          <span className={`vid-dur${video.isLive ? " live" : ""}`}>
+                            {video.duration}
+                          </span>
+                        </div>
+                        <div className="vid-show">{video.showName}</div>
+                        <div className="vid-name">{video.title}</div>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="vid-strip">
-                  {broadcasts.map((video) => (
-                    <button
-                      key={video.id}
-                      type="button"
-                      className={`vid-card${video.id === selectedVideo ? " active" : ""}`}
-                      onClick={() => selectVideo(video.id)}
-                    >
-                      <div className="vid-thumb">
-                        <img src={video.thumbnail} alt={video.title} loading="lazy" />
-                        <span className={`vid-dur${video.isLive ? " live" : ""}`}>{video.duration}</span>
-                      </div>
-                      <div className="vid-show">{video.showName}</div>
-                      <div className="vid-name">{video.title}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
+              )}
             </div>
 
             <aside className="sidebar">
@@ -763,19 +867,29 @@ export default function ZeiniSite({
                   <span style={{ color: "#BAE6FD" }}>24h/24</span>
                 </div>
                 <div>
-                  {ticker.map((item) => (
-                    <div className="wire-item" key={item.id}>
-                      <div className="wire-meta">
-                        <span className={`wire-time${item.urgent ? " urgent" : ""}`}>
-                          {item.urgent ? "EN DIRECT" : item.badge.split("•")[0]?.trim() ?? item.badge}
-                        </span>
-                        <span className="wire-tag">
-                          {item.badge.split("•")[1]?.trim() ?? "FLASH"}
-                        </span>
+                  {ticker.length > 0 ? (
+                    ticker.map((item) => (
+                      <div className="wire-item" key={item.id}>
+                        <div className="wire-meta">
+                          <span className={`wire-time${item.urgent ? " urgent" : ""}`}>
+                            {item.urgent
+                              ? "EN DIRECT"
+                              : item.badge.split("•")[0]?.trim() ?? item.badge}
+                          </span>
+                          <span className="wire-tag">
+                            {item.badge.split("•")[1]?.trim() ?? "INFO"}
+                          </span>
+                        </div>
+                        <p className="wire-desc">{item.text}</p>
                       </div>
-                      <p className="wire-desc">{item.text}</p>
+                    ))
+                  ) : (
+                    <div className="wire-item">
+                      <p className="wire-desc" style={{ color: "#64748B" }}>
+                        Fil d&apos;information prêt pour vos prochaines dépêches en direct.
+                      </p>
                     </div>
-                  ))}
+                  )}
                 </div>
               </div>
             </aside>
@@ -807,13 +921,29 @@ export default function ZeiniSite({
             {lead ? (
               <>
                 <div className="lead-article" onClick={() => openArticle(lead.id)}>
-                  <div className="lead-img-wrap">
-                    <img src={lead.image} alt={lead.title} loading="lazy" />
+                  <div
+                    className="lead-img-wrap"
+                    style={lead.imageFit === "contain" ? { background: "#0F172A" } : undefined}
+                  >
+                    <img
+                      src={lead.image}
+                      alt={lead.title}
+                      loading="lazy"
+                      style={
+                        lead.imageFit === "contain"
+                          ? { objectFit: "contain" }
+                          : lead.imageFit === "natural"
+                            ? { height: "auto", objectFit: "contain" }
+                            : undefined
+                      }
+                    />
                     <span className="badge-une">
                       À LA UNE • {lead.rubric}
                       {lead.typeId != null && typeById.get(lead.typeId)
                         ? ` • ${typeById.get(lead.typeId)!.icon} ${typeById.get(lead.typeId)!.name}`
                         : ""}
+                      {lead.videoUrl ? " • 🎬" : ""}
+                      {lead.audioUrl ? " • 🎙️" : ""}
                     </span>
                   </div>
                   <div className="lead-body">
@@ -841,13 +971,31 @@ export default function ZeiniSite({
                           onClick={() => openArticle(article.id)}
                         >
                           <div>
-                            <div className="art-img-wrap">
-                              <img src={article.image} alt={article.title} loading="lazy" />
+                            <div
+                              className="art-img-wrap"
+                              style={
+                                article.imageFit === "contain" || article.imageFit === "natural"
+                                  ? { background: "#0F172A" }
+                                  : undefined
+                              }
+                            >
+                              <img
+                                src={article.image}
+                                alt={article.title}
+                                loading="lazy"
+                                style={
+                                  article.imageFit === "contain" || article.imageFit === "natural"
+                                    ? { objectFit: "contain" }
+                                    : undefined
+                                }
+                              />
                               <span className="art-rubric">
                                 {article.rubric}
                                 {article.typeId != null && typeById.get(article.typeId)
                                   ? ` • ${typeById.get(article.typeId)!.icon} ${typeById.get(article.typeId)!.name}`
                                   : ""}
+                                {article.videoUrl ? " • 🎬" : ""}
+                                {article.audioUrl ? " • 🎙️" : ""}
                               </span>
                               <button
                                 type="button"
@@ -883,15 +1031,85 @@ export default function ZeiniSite({
               </>
             ) : (
               <div className="empty-state">
-                <strong>Aucun article trouvé.</strong>
-                <br />
-                <button type="button" className="btn-navy" style={{ marginTop: 12 }} onClick={resetFilters}>
-                  Réinitialiser les filtres
-                </button>
+                <strong>
+                  {articles.length === 0
+                    ? "Aucune publication en ligne pour le moment."
+                    : "Aucun article ne correspond à ces filtres."}
+                </strong>
+                {articles.length > 0 && (
+                  <>
+                    <br />
+                    <button
+                      type="button"
+                      className="btn-navy"
+                      style={{ marginTop: 12 }}
+                      onClick={resetFilters}
+                    >
+                      Réinitialiser les filtres
+                    </button>
+                  </>
+                )}
               </div>
             )}
           </div>
         </section>
+
+        {/* SECTION AUDIOS / PODCASTS / RADIO (affichée dès qu'au moins un audio est publié) */}
+        {audios.length > 0 && (
+          <section
+            id="audios"
+            style={{
+              padding: "36px 0",
+              background: "#F8FAFC",
+              borderBottom: "1px solid #E2E8F0",
+            }}
+          >
+            <div className="container">
+              <div className="sec-header" style={{ marginBottom: 20 }}>
+                <div>
+                  <div className="sec-kicker">🎙️ STUDIO AUDIO &amp; PODCASTS</div>
+                  <h2 className="sec-title">Éditions Audio, Bulletins &amp; Podcasts</h2>
+                </div>
+              </div>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
+                  gap: 16,
+                }}
+              >
+                {audios.map((aud) => (
+                  <div key={aud.id} className="form-card" style={{ padding: 16 }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        gap: 8,
+                        marginBottom: 8,
+                        fontSize: 11,
+                        fontWeight: 800,
+                        color: "#077EC0",
+                      }}
+                    >
+                      <span>{aud.rubric}</span>
+                      <span>{aud.duration || aud.publishedAt}</span>
+                    </div>
+                    <AudioEmbedPlayer
+                      url={aud.audioUrl}
+                      title={aud.title}
+                      subtitle={aud.speaker}
+                    />
+                    {aud.description && (
+                      <p style={{ fontSize: 12.5, color: "#475569", marginTop: 10 }}>
+                        {aud.description}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
 
         {/* SECTION 3: GRILLE TV */}
         <section id="grille-tv" className="schedule-sec">
@@ -919,13 +1137,21 @@ export default function ZeiniSite({
                 </button>
               </div>
               <div className="schedule-grid">
-                {schedule.map((item: ScheduleRow) => (
-                  <div className="schedule-card" key={item.id}>
-                    <span className="schedule-time">{item.timeLabel}</span>
-                    <h3 className="schedule-title">{item.title}</h3>
-                    <p className="schedule-format">{item.description}</p>
+                {schedule.length > 0 ? (
+                  schedule.map((item: ScheduleRow) => (
+                    <div className="schedule-card" key={item.id}>
+                      <span className="schedule-time">{item.timeLabel}</span>
+                      <h3 className="schedule-title">{item.title}</h3>
+                      <p className="schedule-format">{item.description}</p>
+                    </div>
+                  ))
+                ) : (
+                  <div className="schedule-card" style={{ gridColumn: "1 / -1" }}>
+                    <p className="schedule-format">
+                      La nouvelle grille officielle des programmes sera publiée prochainement.
+                    </p>
                   </div>
-                ))}
+                )}
               </div>
             </div>
           </div>
@@ -1278,18 +1504,55 @@ export default function ZeiniSite({
                     borderRadius: 14,
                     overflow: "hidden",
                     border: "1px solid #E2E8F0",
-                    background: "#F5F5F5",
+                    background:
+                      currentArticle.imageFit === "contain" ? "#0F172A" : "#F5F5F5",
                   }}
                 >
                   <img
                     src={currentArticle.image}
-                    alt=""
-                    style={{ width: "100%", maxHeight: 340, objectFit: "cover" }}
+                    alt={currentArticle.title}
+                    style={
+                      currentArticle.imageFit === "natural"
+                        ? { width: "100%", height: "auto", objectFit: "contain", display: "block" }
+                        : currentArticle.imageFit === "contain"
+                          ? { width: "100%", maxHeight: 460, objectFit: "contain", display: "block" }
+                          : { width: "100%", maxHeight: 360, objectFit: "cover", display: "block" }
+                    }
                   />
-                  <figcaption style={{ padding: "9px 14px", fontSize: 12, color: "#475569", fontStyle: "italic" }}>
-                    {currentArticle.imageCaption}
-                  </figcaption>
+                  {currentArticle.imageCaption && (
+                    <figcaption
+                      style={{
+                        padding: "9px 14px",
+                        fontSize: 12,
+                        color: "#475569",
+                        fontStyle: "italic",
+                        background: "#F5F5F5",
+                      }}
+                    >
+                      {currentArticle.imageCaption}
+                    </figcaption>
+                  )}
                 </figure>
+
+                {currentArticle.audioUrl ? (
+                  <div style={{ margin: "16px 0" }}>
+                    <AudioEmbedPlayer
+                      url={currentArticle.audioUrl}
+                      title={currentArticle.audioTitle || currentArticle.title}
+                      subtitle={currentArticle.author}
+                    />
+                  </div>
+                ) : null}
+
+                {currentArticle.videoUrl ? (
+                  <div style={{ margin: "16px 0" }}>
+                    <VideoEmbedPlayer
+                      url={currentArticle.videoUrl}
+                      title={currentArticle.videoTitle || currentArticle.title}
+                      poster={currentArticle.image}
+                    />
+                  </div>
+                ) : null}
                 <div className="modal-actions">
                   <button
                     type="button"

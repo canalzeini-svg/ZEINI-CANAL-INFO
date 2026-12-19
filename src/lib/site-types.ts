@@ -8,6 +8,8 @@ export type ArticleTypeRow = {
   sortOrder: number;
 };
 
+export type ImageFitMode = "cover" | "contain" | "natural";
+
 export type ArticleRow = {
   id: string;
   title: string;
@@ -16,10 +18,16 @@ export type ArticleRow = {
   author: string;
   location: string;
   publishedAt: string;
+  publishedOrder?: number;
   readTime: string;
   featured: boolean;
   image: string;
   imageCaption: string;
+  imageFit?: string;
+  videoUrl?: string;
+  videoTitle?: string;
+  audioUrl?: string;
+  audioTitle?: string;
   content: string[];
   tags: string[];
   typeId: number | null;
@@ -37,8 +45,24 @@ export type BroadcastRow = {
   presenter: string;
   rubric: string;
   thumbnail: string;
+  videoUrl?: string;
+  audioUrl?: string;
   summary: string;
   keyPoints: string[];
+};
+
+export type AudioRow = {
+  id: string;
+  title: string;
+  rubric: string;
+  speaker: string;
+  duration: string;
+  publishedAt: string;
+  audioUrl: string;
+  coverImage: string;
+  description: string;
+  isRadioLive: boolean;
+  sortOrder: number;
 };
 
 export type TickerRow = {
@@ -58,6 +82,7 @@ export type ScheduleRow = {
 export type SiteData = {
   articles: ArticleRow[];
   broadcasts: BroadcastRow[];
+  audios?: AudioRow[];
   ticker: TickerRow[];
   schedule: ScheduleRow[];
   types: ArticleTypeRow[];
@@ -65,6 +90,7 @@ export type SiteData = {
   subscriberCount: number;
   radioOnAir?: boolean;
   onAir?: boolean;
+  demoReset?: boolean;
 };
 
 export const RUBRICS = [

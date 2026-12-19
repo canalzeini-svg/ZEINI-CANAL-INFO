@@ -7,6 +7,7 @@ import {
   computeReadTime,
   isArticleImageTooLarge,
   isValidArticleImage,
+  normalizeImageFit,
   normalizeParagraphs,
   normalizeTags,
 } from "@/lib/article-utils";
@@ -62,7 +63,10 @@ export async function POST(request: Request) {
   const image = String(body?.image ?? "").trim();
   if (!image) {
     return NextResponse.json(
-      { ok: false, error: "La photo de l'article est requise (importez une image ou collez un lien)." },
+      {
+        ok: false,
+        error: "La photo de l'article est obligatoire avant de publier une information.",
+      },
       { status: 400 },
     );
   }
@@ -71,8 +75,8 @@ export async function POST(request: Request) {
       {
         ok: false,
         error: isArticleImageTooLarge(image)
-          ? "La photo dépasse la taille maximale autorisée (1,5 Mo). Choisissez une image plus légère."
-          : "Format de photo invalide (utilisez une photo JPG/PNG/WEBP ou un lien https://).",
+          ? "La photo en ligne dépasse la limite : importez-la via le bouton de téléversement."
+          : "Format de photo invalide (importez n'importe quel fichier image ou collez un lien https://).",
       },
       { status: 400 },
     );
@@ -81,7 +85,10 @@ export async function POST(request: Request) {
   const content = normalizeParagraphs(body?.content);
   if (content.length === 0) {
     return NextResponse.json(
-      { ok: false, error: "Les détails de l'article sont requis (rédigez au moins un paragraphe)." },
+      {
+        ok: false,
+        error: "L'article écrit (détails de l'information) est obligatoire avant publication.",
+      },
       { status: 400 },
     );
   }
@@ -120,6 +127,11 @@ export async function POST(request: Request) {
       featured,
       image,
       imageCaption: String(body?.imageCaption ?? "").trim(),
+      imageFit: normalizeImageFit(body?.imageFit),
+      videoUrl: String(body?.videoUrl ?? "").trim(),
+      videoTitle: String(body?.videoTitle ?? "").trim(),
+      audioUrl: String(body?.audioUrl ?? "").trim(),
+      audioTitle: String(body?.audioTitle ?? "").trim(),
       content,
       tags,
       typeId,

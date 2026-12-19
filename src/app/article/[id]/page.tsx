@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import ArticleActions from "@/components/ArticleActions";
+import { AudioEmbedPlayer, VideoEmbedPlayer } from "@/components/MediaEmbed";
 import ZeiniLogo from "@/components/ZeiniLogo";
 import { getArticle, registerView } from "@/lib/data";
 
@@ -27,6 +28,7 @@ export default async function ArticlePage({ params }: PageProps) {
 
   const views = await registerView(article.id);
   const formattedViews = new Intl.NumberFormat("fr-FR").format(views);
+  const fit = article.imageFit ?? "cover";
 
   return (
     <>
@@ -64,16 +66,53 @@ export default async function ArticlePage({ params }: PageProps) {
         </Link>
         <div className="sec-kicker">{article.rubric}</div>
         <h1 style={{ marginTop: 6 }}>{article.title}</h1>
-        <p style={{ marginTop: 10, fontSize: 15, color: "#475569", lineHeight: 1.6 }}>{article.subtitle}</p>
+        <p style={{ marginTop: 10, fontSize: 15, color: "#475569", lineHeight: 1.6 }}>
+          {article.subtitle}
+        </p>
         <div className="art-meta" style={{ marginTop: 12 }}>
           {article.author} • {article.location} • {article.publishedAt} • {article.readTime} •{" "}
           {formattedViews} lectures
         </div>
 
-        <figure className="article-figure">
-          <img src={article.image} alt={article.title} />
-          <figcaption>{article.imageCaption}</figcaption>
+        <figure
+          className="article-figure"
+          style={fit === "contain" ? { background: "#0F172A" } : undefined}
+        >
+          <img
+            src={article.image}
+            alt={article.title}
+            style={
+              fit === "natural"
+                ? { width: "100%", height: "auto", maxHeight: "none", objectFit: "contain" }
+                : fit === "contain"
+                  ? { width: "100%", maxHeight: 580, objectFit: "contain" }
+                  : undefined
+            }
+          />
+          {article.imageCaption && (
+            <figcaption style={{ background: "#F5F5F5" }}>{article.imageCaption}</figcaption>
+          )}
         </figure>
+
+        {article.audioUrl ? (
+          <div style={{ margin: "18px 0" }}>
+            <AudioEmbedPlayer
+              url={article.audioUrl}
+              title={article.audioTitle || article.title}
+              subtitle={article.author}
+            />
+          </div>
+        ) : null}
+
+        {article.videoUrl ? (
+          <div style={{ margin: "18px 0" }}>
+            <VideoEmbedPlayer
+              url={article.videoUrl}
+              title={article.videoTitle || article.title}
+              poster={article.image}
+            />
+          </div>
+        ) : null}
 
         <ArticleActions articleId={article.id} title={article.title} body={article.content.join(" ")} />
 

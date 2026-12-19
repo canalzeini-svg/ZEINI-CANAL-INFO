@@ -3,13 +3,14 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { articles, bookmarks } from "@/db/schema";
 import { requireAdmin } from "@/lib/admin-auth";
-import { describeError, ensureSeeded } from "@/lib/data";
 import {
   computeReadTime,
   isValidArticleImage,
+  normalizeImageFit,
   normalizeParagraphs,
   normalizeTags,
 } from "@/lib/article-utils";
+import { describeError, ensureSeeded } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +38,10 @@ const TEXT_FIELDS = [
   "readTime",
   "image",
   "imageCaption",
+  "videoUrl",
+  "videoTitle",
+  "audioUrl",
+  "audioTitle",
 ] as const;
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -63,29 +68,31 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     }
   }
 
+  if (body?.imageFit !== undefined) {
+    patch.imageFit = normalizeImageFit(body.imageFit);
+  }
+
   if ("title" in patch && !patch.title) {
-    return NextResponse.json(
-      { ok: false, error: "Le titre de l'article est requis." },
-      { status: 400 },
-    );
+    return NextResponse.json({ ok: false, error: "Le titre de l'article est requis." }, { status: 400 });
   }
   if ("subtitle" in patch && !patch.subtitle) {
-    return NextResponse.json(
-      { ok: false, error: "Le chapeau de l'article est requis." },
-      { status: 400 },
-    );
+    return NextResponse.json({ ok: false, error: "Le chapeau de l'article est requis." }, { status: 400 });
   }
   if ("image" in patch) {
     const img = String(patch.image ?? "");
     if (!isValidArticleImage(img)) {
       return NextResponse.json(
-        { ok: false, error: "Photo invalide ou trop volumineuse (utilisez JPG/PNG/WEBP ou un lien https://)." },
+        { ok: false, error: "La photo de l'article est obligatoire et doit être valide." },
         { status: 400 },
       );
     }
   }
 
-  if (body?.publishedOrder !== undefined && body?.publishedOrder !== null && String(body.publishedOrder).trim() !== "") {
+  if (
+    body?.publishedOrder !== undefined &&
+    body?.publishedOrder !== null &&
+    String(body.publishedOrder).trim() !== ""
+  ) {
     const num = Number(body.publishedOrder);
     if (Number.isFinite(num)) patch.publishedOrder = num;
   }
@@ -95,7 +102,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     const content = normalizeParagraphs(body.content);
     if (content.length === 0) {
       return NextResponse.json(
-        { ok: false, error: "Les détails de l'article doivent contenir au moins un paragraphe." },
+        { ok: false, error: "Les détails écrits de l'article sont obligatoires." },
         { status: 400 },
       );
     }

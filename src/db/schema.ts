@@ -3,6 +3,38 @@ import { integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core
 
 const nowDefault = sql`(unixepoch())`;
 
+/** Paramètres globaux du site (ex: état d'initialisation et réinitialisation des tests). */
+export const siteSettings = sqliteTable("site_settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull().default(nowDefault),
+});
+
+/** Fichiers multimédias importés (images toutes dimensions, audios MP3/MP4/WAV…, vidéos MP4/WebM…). */
+export const mediaFiles = sqliteTable("media_files", {
+  id: text("id").primaryKey(),
+  kind: text("kind").notNull(), // "image" | "audio" | "video"
+  mimeType: text("mime_type").notNull(),
+  fileName: text("file_name").notNull().default(""),
+  byteSize: integer("byte_size").notNull().default(0),
+  chunkCount: integer("chunk_count").notNull().default(0),
+  width: integer("width"),
+  height: integer("height"),
+  durationSec: integer("duration_sec"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull().default(nowDefault),
+});
+
+export const mediaChunks = sqliteTable(
+  "media_chunks",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    mediaId: text("media_id").notNull(),
+    chunkIndex: integer("chunk_index").notNull(),
+    dataB64: text("data_b64").notNull(),
+  },
+  (table) => [uniqueIndex("media_chunks_media_idx_unique").on(table.mediaId, table.chunkIndex)],
+);
+
 /** Types d'informations / classement des médias (Actualité, Reportage, Dossier…). */
 export const articleTypes = sqliteTable("article_types", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -28,6 +60,11 @@ export const articles = sqliteTable("articles", {
   featured: integer("featured", { mode: "boolean" }).notNull().default(false),
   image: text("image").notNull(),
   imageCaption: text("image_caption").notNull().default(""),
+  imageFit: text("image_fit").notNull().default("cover"), // "cover" | "contain" | "natural"
+  videoUrl: text("video_url").notNull().default(""),
+  videoTitle: text("video_title").notNull().default(""),
+  audioUrl: text("audio_url").notNull().default(""),
+  audioTitle: text("audio_title").notNull().default(""),
   content: text("content", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
   tags: text("tags", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
   typeId: integer("type_id"),
@@ -46,9 +83,27 @@ export const broadcasts = sqliteTable("broadcasts", {
   presenter: text("presenter").notNull(),
   rubric: text("rubric").notNull(),
   thumbnail: text("thumbnail").notNull(),
+  videoUrl: text("video_url").notNull().default(""),
+  audioUrl: text("audio_url").notNull().default(""),
   summary: text("summary").notNull(),
   keyPoints: text("key_points", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
   sortOrder: integer("sort_order").notNull().default(0),
+});
+
+/** Publications audio autonomes (bulletins radio, podcasts, interviews audio MP3/MP4/WAV…). */
+export const audios = sqliteTable("audios", {
+  id: text("id").primaryKey(),
+  title: text("title").notNull(),
+  rubric: text("rubric").notNull().default("Sahara & Sahel"),
+  speaker: text("speaker").notNull().default("Rédaction ZEINI CANAL INFO"),
+  duration: text("duration").notNull().default(""),
+  publishedAt: text("published_at").notNull().default("À l'instant"),
+  audioUrl: text("audio_url").notNull(),
+  coverImage: text("cover_image").notNull().default(""),
+  description: text("description").notNull().default(""),
+  isRadioLive: integer("is_radio_live", { mode: "boolean" }).notNull().default(false),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull().default(nowDefault),
 });
 
 export const tickerItems = sqliteTable("ticker_items", {
@@ -121,5 +176,6 @@ export const radioState = sqliteTable("radio_state", {
 export type Article = typeof articles.$inferSelect;
 export type ArticleType = typeof articleTypes.$inferSelect;
 export type Broadcast = typeof broadcasts.$inferSelect;
+export type AudioItem = typeof audios.$inferSelect;
 export type TickerItem = typeof tickerItems.$inferSelect;
 export type ScheduleItem = typeof scheduleItems.$inferSelect;

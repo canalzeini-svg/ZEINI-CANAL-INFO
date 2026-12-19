@@ -3,7 +3,14 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
-import type { ArticleRow, ArticleTypeRow } from "@/lib/site-types";
+import { AudioEmbedPlayer, VideoEmbedPlayer } from "@/components/MediaEmbed";
+import {
+  formatDurationLabel,
+  resolveSocialVideoUrl,
+  uploadMediaFileToSite,
+} from "@/lib/client-upload";
+import { parseVideoSource } from "@/lib/media-embed";
+import type { ArticleRow, ArticleTypeRow, ImageFitMode } from "@/lib/site-types";
 
 export const EDITORIAL_RUBRICS = [
   "Sahara & Sahel",
@@ -25,72 +32,15 @@ type Props = {
   onCancel?: () => void;
 };
 
-function compressPhotoFile(
-  file: File,
-): Promise<{ dataUrl: string; width: number; height: number; sizeKb: number }> {
-  return new Promise((resolve, reject) => {
-    if (!file.type.startsWith("image/")) {
-      reject(new Error("Veuillez sélectionner un fichier image (JPG, PNG ou WEBP)."));
-      return;
-    }
-    if (file.size > 15 * 1024 * 1024) {
-      reject(new Error("Fichier trop volumineux (maximum 15 Mo avant compression)."));
-      return;
-    }
-
-    const objectUrl = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      URL.revokeObjectURL(objectUrl);
-      const maxWidth = 1280;
-      const maxHeight = 850;
-      let { width, height } = img;
-      if (width > maxWidth || height > maxHeight) {
-        const ratio = Math.min(maxWidth / width, maxHeight / height);
-        width = Math.max(1, Math.round(width * ratio));
-        height = Math.max(1, Math.round(height * ratio));
-      }
-
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        reject(new Error("Impossible de préparer l'image sur cet appareil."));
-        return;
-      }
-
-      ctx.fillStyle = "#F5F5F5";
-      ctx.fillRect(0, 0, width, height);
-      ctx.drawImage(img, 0, 0, width, height);
-
-      const qualities = [0.82, 0.72, 0.62, 0.5];
-      let dataUrl = canvas.toDataURL("image/jpeg", qualities[0]);
-      for (let i = 1; i < qualities.length && dataUrl.length > 420_000; i += 1) {
-        dataUrl = canvas.toDataURL("image/jpeg", qualities[i]);
-      }
-
-      const sizeKb = Math.max(1, Math.round((dataUrl.length * 0.75) / 1024));
-      resolve({ dataUrl, width, height, sizeKb });
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
-      reject(new Error("Impossible de lire cette photo. Essayez une autre image JPG ou PNG."));
-    };
-    img.src = objectUrl;
-  });
-}
-
 function formatFrenchDateNow(): string {
   try {
-    const formatted = new Intl.DateTimeFormat("fr-FR", {
+    return new Intl.DateTimeFormat("fr-FR", {
       day: "numeric",
       month: "long",
       year: "numeric",
       hour: "2-digit",
       minute: "2-digit",
     }).format(new Date());
-    return formatted;
   } catch {
     return "À l'instant";
   }
@@ -103,24 +53,59 @@ export default function ArticlePublisher({
   onCancel,
 }: Props) {
   const editingId = initialArticle?.id ?? null;
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const videoInputRef = useRef<HTMLInputElement | null>(null);
+  const audioInputRef = useRef<HTMLInputElement | null>(null);
   const detailsRef = useRef<HTMLTextAreaElement | null>(null);
 
   const [title, setTitle] = useState(initialArticle?.title ?? "");
   const [rubric, setRubric] = useState(initialArticle?.rubric ?? EDITORIAL_RUBRICS[0]);
   const [typeId, setTypeId] = useState<string>(
-    initialArticle?.typeId != null ? String(initialArticle.typeId) : types[0]?.id != null ? String(types[0].id) : "",
+    initialArticle?.typeId != null
+      ? String(initialArticle.typeId)
+      : types[0]?.id != null
+        ? String(types[0].id)
+        : "",
   );
+
+  // 1. Photo (toutes versions & toutes dimensions)
   const [image, setImage] = useState(initialArticle?.image ?? "");
   const [imageUrlInput, setImageUrlInput] = useState(
-    initialArticle?.image && !initialArticle.image.startsWith("data:") ? initialArticle.image : "",
+    initialArticle?.image &&
+      !initialArticle.image.startsWith("data:") &&
+      !initialArticle.image.startsWith("/api/media/")
+      ? initialArticle.image
+      : "",
+  );
+  const [imageFit, setImageFit] = useState<ImageFitMode>(
+    initialArticle?.imageFit === "contain" || initialArticle?.imageFit === "natural"
+      ? initialArticle.imageFit
+      : "cover",
   );
   const [imageMeta, setImageMeta] = useState<string | null>(null);
   const [imageCaption, setImageCaption] = useState(initialArticle?.imageCaption ?? "");
+  const [photoProgress, setPhotoProgress] = useState<number | null>(null);
+
+  // 2. Chapeau
   const [subtitle, setSubtitle] = useState(initialArticle?.subtitle ?? "");
+
+  // 3. Détails écrits de l'article
   const [detailsText, setDetailsText] = useState(
     Array.isArray(initialArticle?.content) ? initialArticle.content.join("\n\n") : "",
   );
+
+  // 4. Vidéo (réseaux sociaux ou fichier toutes versions)
+  const [videoUrl, setVideoUrl] = useState(initialArticle?.videoUrl ?? "");
+  const [videoTitle, setVideoTitle] = useState(initialArticle?.videoTitle ?? "");
+  const [videoProgress, setVideoProgress] = useState<number | null>(null);
+  const [resolvingSocial, setResolvingSocial] = useState(false);
+
+  // 5. Audio (MP3, MP4/M4A, WAV/WAVE & toutes versions)
+  const [audioUrl, setAudioUrl] = useState(initialArticle?.audioUrl ?? "");
+  const [audioTitle, setAudioTitle] = useState(initialArticle?.audioTitle ?? "");
+  const [audioProgress, setAudioProgress] = useState<number | null>(null);
+
+  // Métadonnées complémentaires
   const [author, setAuthor] = useState(initialArticle?.author ?? "Rédaction ZEINI CANAL INFO");
   const [location, setLocation] = useState(initialArticle?.location ?? "Algérie");
   const [publishedAt, setPublishedAt] = useState(initialArticle?.publishedAt ?? "À l'instant");
@@ -129,16 +114,15 @@ export default function ArticlePublisher({
     Array.isArray(initialArticle?.tags) ? initialArticle.tags.join(", ") : "",
   );
   const [featured, setFeatured] = useState<boolean>(initialArticle?.featured ?? true);
-  const [publishedOrder, setPublishedOrder] = useState<number>(initialArticle?.publishedOrder ?? 1);
+  const [publishedOrder, setPublishedOrder] = useState<number>(
+    initialArticle?.publishedOrder ?? 1,
+  );
 
   const [showPreview, setShowPreview] = useState(true);
-  const [dragging, setDragging] = useState(false);
-  const [processingPhoto, setProcessingPhoto] = useState(false);
+  const [draggingPhoto, setDraggingPhoto] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedArticle, setSavedArticle] = useState<{ id: string; title: string } | null>(null);
-
-
 
   const paragraphs = useMemo(
     () =>
@@ -174,19 +158,77 @@ export default function ArticlePublisher({
     [types, typeId],
   );
 
+  const parsedVideo = useMemo(() => parseVideoSource(videoUrl), [videoUrl]);
+
   async function handlePhotoFile(file: File | null | undefined) {
     if (!file) return;
-    setProcessingPhoto(true);
     setError(null);
+    setPhotoProgress(1);
     try {
-      const result = await compressPhotoFile(file);
-      setImage(result.dataUrl);
+      const uploaded = await uploadMediaFileToSite(file, "image", (pct) => setPhotoProgress(pct));
+      setImage(uploaded.url);
       setImageUrlInput("");
-      setImageMeta(`${result.width}×${result.height} px • ~${result.sizeKb} Ko`);
+      const dim =
+        uploaded.width && uploaded.height ? `${uploaded.width}×${uploaded.height} px • ` : "";
+      const kb = Math.max(1, Math.round(uploaded.byteSize / 1024));
+      setImageMeta(`${dim}${uploaded.mimeType.replace("image/", "").toUpperCase()} • ${kb} Ko`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Impossible d'importer cette photo.");
+      setError(err instanceof Error ? err.message : "Impossible d'importer cette image.");
     } finally {
-      setProcessingPhoto(false);
+      setPhotoProgress(null);
+    }
+  }
+
+  async function handleVideoFile(file: File | null | undefined) {
+    if (!file) return;
+    setError(null);
+    setVideoProgress(1);
+    try {
+      const uploaded = await uploadMediaFileToSite(file, "video", (pct) => setVideoProgress(pct));
+      setVideoUrl(uploaded.url);
+      if (!videoTitle.trim()) {
+        setVideoTitle(file.name.replace(/\.[^.]+$/, ""));
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Impossible d'importer cette vidéo.");
+    } finally {
+      setVideoProgress(null);
+    }
+  }
+
+  async function handleAudioFile(file: File | null | undefined) {
+    if (!file) return;
+    setError(null);
+    setAudioProgress(1);
+    try {
+      const uploaded = await uploadMediaFileToSite(file, "audio", (pct) => setAudioProgress(pct));
+      setAudioUrl(uploaded.url);
+      if (!audioTitle.trim()) {
+        const dur = formatDurationLabel(uploaded.durationSec);
+        const cleanName = file.name.replace(/\.[^.]+$/, "");
+        setAudioTitle(dur ? `${cleanName} (${dur})` : cleanName);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Impossible d'importer ce fichier audio.");
+    } finally {
+      setAudioProgress(null);
+    }
+  }
+
+  async function handleSocialVideoPaste(rawValue: string) {
+    setVideoUrl(rawValue);
+    const trimmed = rawValue.trim();
+    if (!trimmed) return;
+    if (
+      trimmed.includes("vm.tiktok.com") ||
+      trimmed.includes("vt.tiktok.com") ||
+      trimmed.includes("fb.watch") ||
+      trimmed.includes("facebook.com/share/")
+    ) {
+      setResolvingSocial(true);
+      const resolved = await resolveSocialVideoUrl(trimmed);
+      setVideoUrl(resolved);
+      setResolvingSocial(false);
     }
   }
 
@@ -195,8 +237,8 @@ export default function ArticlePublisher({
     const trimmed = urlValue.trim();
     if (trimmed) {
       setImage(trimmed);
-      setImageMeta("Lien externe");
-    } else if (!image.startsWith("data:")) {
+      setImageMeta("Lien image externe (dimensions d'origine)");
+    } else if (!image.startsWith("/api/media/") && !image.startsWith("data:")) {
       setImage("");
       setImageMeta(null);
     }
@@ -206,13 +248,11 @@ export default function ArticlePublisher({
     setImage("");
     setImageUrlInput("");
     setImageMeta(null);
-    if (fileInputRef.current) fileInputRef.current.value = "";
+    if (photoInputRef.current) photoInputRef.current.value = "";
   }
 
   function insertNewParagraph() {
-    const next = detailsText.trim()
-      ? `${detailsText.replace(/\s+$/, "")}\n\n`
-      : "";
+    const next = detailsText.trim() ? `${detailsText.replace(/\s+$/, "")}\n\n` : "";
     setDetailsText(next);
     requestAnimationFrame(() => {
       if (detailsRef.current) {
@@ -227,10 +267,15 @@ export default function ArticlePublisher({
     setTitle("");
     setImage("");
     setImageUrlInput("");
+    setImageFit("cover");
     setImageMeta(null);
     setImageCaption("");
     setSubtitle("");
     setDetailsText("");
+    setVideoUrl("");
+    setVideoTitle("");
+    setAudioUrl("");
+    setAudioTitle("");
     setTagsText("");
     setReadTime("");
     setPublishedAt("À l'instant");
@@ -239,6 +284,8 @@ export default function ArticlePublisher({
     setError(null);
     setSavedArticle(null);
   }
+
+  const isUploadingAny = photoProgress !== null || videoProgress !== null || audioProgress !== null;
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -250,15 +297,21 @@ export default function ArticlePublisher({
       return;
     }
     if (!image.trim()) {
-      setError("Veuillez ajouter une photo dans la « Place de la photo » (import ou lien URL).");
+      setError(
+        "Avant de publier une information, la photo de l'article est obligatoire (Zone 1).",
+      );
       return;
     }
     if (!subtitle.trim()) {
-      setError("Veuillez rédiger le chapeau de l'article dans la « Place du chapeau ».");
+      setError(
+        "Avant de publier une information, le chapeau de l'article est obligatoire (Zone 2).",
+      );
       return;
     }
     if (paragraphs.length === 0) {
-      setError("Veuillez saisir les détails de l'article (au moins un paragraphe).");
+      setError(
+        "Avant de publier une information, le texte écrit des détails de l'article est obligatoire (Zone 3).",
+      );
       return;
     }
 
@@ -277,6 +330,11 @@ export default function ArticlePublisher({
         publishedOrder: Number.isFinite(publishedOrder) ? publishedOrder : 1,
         image: image.trim(),
         imageCaption: imageCaption.trim(),
+        imageFit,
+        videoUrl: videoUrl.trim(),
+        videoTitle: videoTitle.trim(),
+        audioUrl: audioUrl.trim(),
+        audioTitle: audioTitle.trim(),
         content: paragraphs,
         tags,
       };
@@ -312,7 +370,7 @@ export default function ArticlePublisher({
 
   return (
     <div>
-      {/* Bandeau supérieur du studio de publication */}
+      {/* Bandeau supérieur avec vérification des éléments obligatoires */}
       <div
         className="pub-zone"
         style={{
@@ -333,16 +391,19 @@ export default function ArticlePublisher({
         >
           <div>
             <div style={{ fontSize: 11, fontWeight: 800, color: "#7DD3FC", letterSpacing: "0.08em" }}>
-              ✍️ SALLE DE RÉDACTION • PROPRIÉTAIRE &amp; ADMINISTRATEURS
+              ✍️ SALLE DE PUBLICATION MULTIMÉDIA • ZEINI CANAL INFO
             </div>
             <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 4 }}>
               {editingId
-                ? "Modifier l'article / l'information"
-                : "Page de publication des articles & informations"}
+                ? "Modifier l'article & ses médias"
+                : "Publier une information complète (Photo + Écrit + Vidéo / Audio)"}
             </h2>
-            <p style={{ fontSize: 13, color: "#E0F2FE", marginTop: 4 }}>
-              Renseignez le titre, la <strong>photo</strong>, le <strong>chapeau</strong> et les{" "}
-              <strong>détails complets</strong> pour publier immédiatement sur ZEINI CANAL INFO.
+            <p style={{ fontSize: 13, color: "#E0F2FE", marginTop: 4, maxWidth: 740 }}>
+              Comme pour les articles classés du site, toute publication requiert{" "}
+              <strong>le titre classé</strong>, <strong>la photo</strong> (toutes versions &amp;
+              dimensions), <strong>le chapeau</strong> et <strong>les détails écrits</strong>. Vous
+              pouvez également y joindre une <strong>vidéo (fichier ou lien réseau social)</strong>{" "}
+              et un <strong>audio (MP3, MP4, WAV…)</strong>.
             </p>
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
@@ -365,6 +426,45 @@ export default function ArticlePublisher({
               </button>
             )}
           </div>
+        </div>
+
+        {/* Barre d'état des 4 piliers obligatoires + 2 médias optionnels */}
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: 8,
+            marginTop: 14,
+            paddingTop: 12,
+            borderTop: "1px solid rgba(255,255,255,0.16)",
+            fontSize: 11.5,
+            fontWeight: 800,
+          }}
+        >
+          {[
+            { ok: Boolean(title.trim()), label: "Titre & Classement *" },
+            { ok: Boolean(image.trim()), label: "1. Photo *" },
+            { ok: Boolean(subtitle.trim()), label: "2. Chapeau *" },
+            { ok: paragraphs.length > 0, label: "3. Détails écrits *" },
+            { ok: Boolean(videoUrl.trim()), label: "4. Vidéo / Réseau social", optional: true },
+            { ok: Boolean(audioUrl.trim()), label: "5. Audio MP3/MP4/WAV", optional: true },
+          ].map((item) => (
+            <span
+              key={item.label}
+              style={{
+                padding: "4px 10px",
+                borderRadius: 999,
+                background: item.ok
+                  ? "#059669"
+                  : item.optional
+                    ? "rgba(255,255,255,0.12)"
+                    : "rgba(254,226,226,0.2)",
+                color: "#FFFFFF",
+              }}
+            >
+              {item.ok ? "✓" : item.optional ? "＋" : "○"} {item.label}
+            </span>
+          ))}
         </div>
       </div>
 
@@ -410,7 +510,7 @@ export default function ArticlePublisher({
                 ✓ {editingId ? "Modifications enregistrées" : "Information publiée avec succès"} !
               </div>
               <div style={{ fontSize: 12.5, marginTop: 2 }}>
-                « {savedArticle.title} » est maintenant en ligne sur ZEINI CANAL INFO.
+                « {savedArticle.title} » est maintenant visible en ligne sur ZEINI CANAL INFO.
               </div>
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
@@ -439,14 +539,15 @@ export default function ArticlePublisher({
 
       <div className={`pub-studio${showPreview ? " with-preview" : ""}`}>
         <form onSubmit={(event) => void handleSubmit(event)} style={{ display: "grid", gap: 20 }}>
-          {/* EN-TÊTE : TITRE & CLASSEMENT */}
+          {/* EN-TÊTE : TITRE & CLASSEMENT MÉDIA */}
           <section className="pub-zone">
             <div className="pub-zone-header">
               <div>
-                <span className="pub-step-badge">📰 Identification &amp; Classement</span>
-                <h3 className="pub-zone-title">Titre et catégorie de l&apos;information</h3>
+                <span className="pub-step-badge">📰 Identification &amp; Classement Média</span>
+                <h3 className="pub-zone-title">Titre et catégorie de l&apos;information *</h3>
                 <p className="pub-zone-desc">
-                  Donnez un titre clair et choisissez le type d&apos;information ainsi que sa rubrique.
+                  Choisissez le type d&apos;information (comme dans la barre du haut du site) et sa
+                  rubrique éditoriale.
                 </p>
               </div>
             </div>
@@ -464,7 +565,7 @@ export default function ArticlePublisher({
                 }}
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
-                placeholder="Ex : Inauguration d'une nouvelle station solaire hydraulique dans le Grand Sud…"
+                placeholder="Ex : Lancement d'un nouveau programme éducatif et hydraulique dans le Sud…"
                 required
               />
             </label>
@@ -505,15 +606,18 @@ export default function ArticlePublisher({
             </div>
           </section>
 
-          {/* ZONE 1 : LA PLACE DE LA PHOTO */}
+          {/* ZONE 1 : PLACE DE LA PHOTO (TOUTES VERSIONS & DIMENSIONS) */}
           <section className="pub-zone">
             <div className="pub-zone-header">
               <div>
-                <span className="pub-step-badge">📷 1. Place de la photo</span>
-                <h3 className="pub-zone-title">Photo principale de l&apos;article</h3>
+                <span className="pub-step-badge">📷 1. Place de la photo (Obligatoire *)</span>
+                <h3 className="pub-zone-title">
+                  Photo de l&apos;article — Toutes versions &amp; toutes dimensions
+                </h3>
                 <p className="pub-zone-desc">
-                  Importez une photo directement depuis votre téléphone / ordinateur (compression HD
-                  automatique) ou collez le lien d&apos;une image en ligne.
+                  Accepte tous les formats d&apos;images (JPG, JPEG, PNG, WEBP, AVIF, GIF animé,
+                  SVG, BMP, ICO, TIFF, HEIC) et toutes les tailles/orientations (paysage, portrait,
+                  carré, affiche).
                 </p>
               </div>
               {imageMeta && (
@@ -533,66 +637,103 @@ export default function ArticlePublisher({
             </div>
 
             <input
-              ref={fileInputRef}
+              ref={photoInputRef}
               type="file"
-              accept="image/jpeg,image/png,image/webp,image/gif"
+              accept="image/*,.jpg,.jpeg,.jfif,.png,.webp,.avif,.gif,.svg,.bmp,.ico,.tif,.tiff,.heic,.heif"
               style={{ display: "none" }}
               onChange={(event) => void handlePhotoFile(event.target.files?.[0])}
             />
 
             {!image ? (
               <div
-                className={`pub-photo-dropzone${dragging ? " dragging" : ""}`}
-                onClick={() => fileInputRef.current?.click()}
+                className={`pub-photo-dropzone${draggingPhoto ? " dragging" : ""}`}
+                onClick={() => photoInputRef.current?.click()}
                 onDragOver={(event) => {
                   event.preventDefault();
-                  setDragging(true);
+                  setDraggingPhoto(true);
                 }}
-                onDragLeave={() => setDragging(false)}
+                onDragLeave={() => setDraggingPhoto(false)}
                 onDrop={(event) => {
                   event.preventDefault();
-                  setDragging(false);
+                  setDraggingPhoto(false);
                   void handlePhotoFile(event.dataTransfer.files?.[0]);
                 }}
               >
                 <div style={{ fontSize: 36, marginBottom: 8 }}>🖼️</div>
                 <div style={{ fontSize: 14.5, fontWeight: 800, color: "#062A4E" }}>
-                  {processingPhoto
-                    ? "Préparation et optimisation de la photo…"
-                    : "Cliquez ici ou glissez-déposez la photo de l'article"}
+                  {photoProgress !== null
+                    ? `Téléversement de l'image en cours (${photoProgress}%)…`
+                    : "Cliquez ici ou glissez-déposez votre photo (toutes dimensions & tous formats)"}
                 </div>
                 <p style={{ fontSize: 12, color: "#64748B", marginTop: 4 }}>
-                  Formats acceptés : JPG, PNG, WEBP (depuis votre galerie mobile ou ordinateur)
+                  JPG, PNG, WEBP, AVIF, GIF, SVG, BMP… Format et dimensions d&apos;origine
+                  conservés jusqu&apos;à 20 Mo
                 </p>
                 <button
                   type="button"
                   className="btn-navy"
                   style={{ marginTop: 12, padding: "9px 16px", fontSize: 12 }}
+                  disabled={photoProgress !== null}
                   onClick={(event) => {
                     event.stopPropagation();
-                    fileInputRef.current?.click();
+                    photoInputRef.current?.click();
                   }}
                 >
-                  📁 Choisir une photo sur mon appareil
+                  📁 Choisir une image sur mon appareil
                 </button>
               </div>
             ) : (
               <div>
-                <div className="pub-photo-preview">
-                  <img src={image} alt={title || "Aperçu de la photo de l'article"} />
+                <div
+                  className="pub-photo-preview"
+                  style={
+                    imageFit === "natural"
+                      ? { aspectRatio: "auto", maxHeight: 520, background: "#0F172A" }
+                      : { background: "#0F172A" }
+                  }
+                >
+                  <img
+                    src={image}
+                    alt={title || "Aperçu de la photo"}
+                    style={{
+                      width: "100%",
+                      height: imageFit === "natural" ? "auto" : "100%",
+                      maxHeight: imageFit === "natural" ? 520 : undefined,
+                      objectFit: imageFit === "contain" ? "contain" : "cover",
+                    }}
+                  />
                 </div>
                 <div className="pub-photo-actions">
-                  <span style={{ fontSize: 12, fontWeight: 700, color: "#334155" }}>
-                    Aperçu 16:10 tel qu&apos;affiché sur le site
-                  </span>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+                    <span style={{ fontSize: 11.5, fontWeight: 800, color: "#062A4E" }}>
+                      Affichage des dimensions :
+                    </span>
+                    {(
+                      [
+                        ["cover", "Plein cadre (16:10)"],
+                        ["contain", "Entière sans recadrage"],
+                        ["natural", "Dimensions naturelles"],
+                      ] as [ImageFitMode, string][]
+                    ).map(([mode, label]) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        className={`pill-btn${imageFit === mode ? " active" : ""}`}
+                        style={{ padding: "5px 10px", fontSize: 11 }}
+                        onClick={() => setImageFit(mode)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                   <div style={{ display: "flex", gap: 8 }}>
                     <button
                       type="button"
                       className="btn-light"
                       style={{ padding: "7px 12px", fontSize: 12 }}
-                      onClick={() => fileInputRef.current?.click()}
+                      onClick={() => photoInputRef.current?.click()}
                     >
-                      🔄 Changer la photo
+                      🔄 Changer
                     </button>
                     <button
                       type="button"
@@ -609,14 +750,14 @@ export default function ArticlePublisher({
 
             <div className="form-2col" style={{ marginTop: 14 }}>
               <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155" }}>
-                Ou lien direct d&apos;une photo en ligne (https://…)
+                Ou coller le lien d&apos;une image en ligne (https://…)
                 <input
                   className="field"
                   style={{ marginTop: 5, marginBottom: 0 }}
                   type="url"
                   value={imageUrlInput}
                   onChange={(event) => applyImageUrl(event.target.value)}
-                  placeholder="https://exemple.com/photo-reportage.jpg"
+                  placeholder="https://exemple.com/image.png"
                 />
               </label>
 
@@ -628,21 +769,21 @@ export default function ArticlePublisher({
                   type="text"
                   value={imageCaption}
                   onChange={(event) => setImageCaption(event.target.value)}
-                  placeholder="Ex : Rédaction ZEINI CANAL INFO — Reportage sur le terrain"
+                  placeholder="Ex : Rédaction ZEINI CANAL INFO — Algérie"
                 />
               </label>
             </div>
           </section>
 
-          {/* ZONE 2 : LA PLACE DU CHAPEAU DE L'ARTICLE */}
+          {/* ZONE 2 : PLACE DU CHAPEAU DE L'ARTICLE */}
           <section className="pub-zone">
             <div className="pub-zone-header">
               <div>
-                <span className="pub-step-badge">📝 2. Place du chapeau de l&apos;article</span>
-                <h3 className="pub-zone-title">Chapeau (Résumé / Accroche de l&apos;information) *</h3>
+                <span className="pub-step-badge">📝 2. Place du chapeau (Obligatoire *)</span>
+                <h3 className="pub-zone-title">Chapeau / Résumé d&apos;accroche de l&apos;article *</h3>
                 <p className="pub-zone-desc">
-                  Rédigez 1 à 3 phrases résumant l&apos;information principale. Ce chapeau apparaît
-                  sous le titre à la Une, dans les cartes d&apos;actualités et en tête de l&apos;article.
+                  1 à 3 phrases résumant l&apos;essentiel de l&apos;information (affiché sous le
+                  titre à la Une, sur les cartes d&apos;articles et en tête de lecture).
                 </p>
               </div>
             </div>
@@ -652,26 +793,26 @@ export default function ArticlePublisher({
               rows={3}
               value={subtitle}
               onChange={(event) => setSubtitle(event.target.value)}
-              placeholder="Saisissez ici le chapeau de l'article : l'idée forte, le contexte immédiat et l'essentiel à retenir pour le lecteur…"
+              placeholder="Rédigez ici le chapeau de l'article…"
               required
             />
             <div className="pub-counter-row">
-              <span>Recommandé : entre 120 et 280 caractères pour une lecture optimale.</span>
+              <span>Accroche principale visible avant l&apos;ouverture de l&apos;article.</span>
               <span>{subtitle.trim().length} caractères</span>
             </div>
           </section>
 
-          {/* ZONE 3 : LA PLACE DES DÉTAILS DE L'ARTICLE */}
+          {/* ZONE 3 : PLACE DES DÉTAILS ÉCRITS DE L'ARTICLE */}
           <section className="pub-zone">
             <div className="pub-zone-header">
               <div>
-                <span className="pub-step-badge">📖 3. Place des détails de l&apos;article</span>
+                <span className="pub-step-badge">📖 3. Place des détails écrits (Obligatoire *)</span>
                 <h3 className="pub-zone-title">
-                  Détails complets &amp; développement de l&apos;information *
+                  Article écrit &amp; détails complets de l&apos;information *
                 </h3>
                 <p className="pub-zone-desc">
-                  Développez tous les faits, témoignages, citations et explications de l&apos;article.
-                  Chaque retour à la ligne crée un paragraphe distinct et aéré pour les lecteurs.
+                  Rédigez le développement complet de l&apos;information (faits, contexte,
+                  citations). Chaque retour à la ligne forme un paragraphe structuré.
                 </p>
               </div>
               <button
@@ -691,7 +832,7 @@ export default function ArticlePublisher({
               value={detailsText}
               onChange={(event) => setDetailsText(event.target.value)}
               placeholder={
-                "Premier paragraphe : exposez les faits principaux (qui, quoi, où, quand)…\n\nDeuxième paragraphe : développez le contexte, les chiffres clés ou les déclarations recueillies…\n\nTroisième paragraphe : perspectives, suites attendues et impact pour les citoyens…"
+                "Premier paragraphe : exposez les faits détaillés…\n\nDeuxième paragraphe : développez le contexte, les témoignages et les explications…"
               }
               required
             />
@@ -701,139 +842,323 @@ export default function ArticlePublisher({
                 {paragraphs.length} paragraphe{paragraphs.length > 1 ? "s" : ""} • {wordCount} mot
                 {wordCount > 1 ? "s" : ""}
               </span>
-              <span>Temps de lecture estimé : {readTime.trim() || estimatedReadTime}</span>
+              <span>Temps de lecture : {readTime.trim() || estimatedReadTime}</span>
+            </div>
+          </section>
+
+          {/* ZONE 4 : ESPACE DE PUBLICATION VIDÉO (RÉSEAUX SOCIAUX OU FICHIER TOUTES VERSIONS) */}
+          <section className="pub-zone">
+            <div className="pub-zone-header">
+              <div>
+                <span className="pub-step-badge">🎬 4. Espace Vidéo &amp; Réseaux Sociaux</span>
+                <h3 className="pub-zone-title">
+                  Intégrer une vidéo (Lien Réseau Social ou Fichier toutes versions)
+                </h3>
+                <p className="pub-zone-desc">
+                  Collez le lien d&apos;une vidéo depuis <strong>YouTube, Facebook, TikTok, Instagram,
+                  X/Twitter, Vimeo, Dailymotion, Telegram</strong> (elle s&apos;affichera sur le
+                  site exactement comme sur le réseau social) <strong>ou</strong> importez un
+                  fichier vidéo (MP4, WebM, MOV, OGG, MKV, 3GP…).
+                </p>
+              </div>
+              {videoUrl && (
+                <button
+                  type="button"
+                  className="btn-light"
+                  style={{ padding: "6px 11px", fontSize: 11.5 }}
+                  onClick={() => {
+                    setVideoUrl("");
+                    setVideoTitle("");
+                    if (videoInputRef.current) videoInputRef.current.value = "";
+                  }}
+                >
+                  ✕ Retirer la vidéo
+                </button>
+              )}
             </div>
 
-            {/* Métadonnées détaillées de l'information */}
-            <div
-              style={{
-                marginTop: 18,
-                paddingTop: 16,
-                borderTop: "1px solid #E2E8F0",
-                display: "grid",
-                gap: 12,
-              }}
-            >
-              <div style={{ fontSize: 12, fontWeight: 800, color: "#062A4E", textTransform: "uppercase" }}>
-                Informations complémentaires de publication
-              </div>
+            <input
+              ref={videoInputRef}
+              type="file"
+              accept="video/*,.mp4,.m4v,.webm,.mov,.ogv,.ogg,.mkv,.3gp,.avi,.mpeg,.mpg"
+              style={{ display: "none" }}
+              onChange={(event) => void handleVideoFile(event.target.files?.[0])}
+            />
 
-              <div className="form-2col">
-                <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155" }}>
-                  Lieu / Région de l&apos;information
-                  <input
-                    className="field"
-                    style={{ marginTop: 5, marginBottom: 0 }}
-                    type="text"
-                    value={location}
-                    onChange={(event) => setLocation(event.target.value)}
-                    placeholder="Ex : Algérie, Tamanrasset, Grand Sahara…"
-                  />
-                </label>
-
-                <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155" }}>
-                  Auteur / Source rédactionnelle
-                  <input
-                    className="field"
-                    style={{ marginTop: 5, marginBottom: 0 }}
-                    type="text"
-                    value={author}
-                    onChange={(event) => setAuthor(event.target.value)}
-                    placeholder="Rédaction ZEINI CANAL INFO"
-                  />
-                </label>
-              </div>
-
-              <div className="form-2col">
-                <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155" }}>
-                  Date / Heure affichée
-                  <div style={{ display: "flex", gap: 6, marginTop: 5 }}>
-                    <input
-                      className="field"
-                      style={{ marginBottom: 0, flex: 1 }}
-                      type="text"
-                      value={publishedAt}
-                      onChange={(event) => setPublishedAt(event.target.value)}
-                      placeholder="À l'instant"
-                    />
-                    <button
-                      type="button"
-                      className="btn-light"
-                      style={{ padding: "8px 11px", fontSize: 11, whiteSpace: "nowrap" }}
-                      onClick={() => setPublishedAt(formatFrenchDateNow())}
-                    >
-                      📅 Date actuelle
-                    </button>
-                  </div>
-                </label>
-
-                <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155" }}>
-                  Temps de lecture (automatique si vide)
-                  <input
-                    className="field"
-                    style={{ marginTop: 5, marginBottom: 0 }}
-                    type="text"
-                    value={readTime}
-                    onChange={(event) => setReadTime(event.target.value)}
-                    placeholder={estimatedReadTime}
-                  />
-                </label>
-              </div>
-
-              <div className="form-2col">
-                <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155" }}>
-                  Mots-clés / Étiquettes (séparés par des virgules)
-                  <input
-                    className="field"
-                    style={{ marginTop: 5, marginBottom: 0 }}
-                    type="text"
-                    value={tagsText}
-                    onChange={(event) => setTagsText(event.target.value)}
-                    placeholder="Algérie, Reportage, Éducation, Sahara"
-                  />
-                </label>
-
-                <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155" }}>
-                  Ordre de priorité (1 = en premier)
-                  <input
-                    className="field"
-                    style={{ marginTop: 5, marginBottom: 0 }}
-                    type="number"
-                    min={0}
-                    max={999}
-                    value={publishedOrder}
-                    onChange={(event) => setPublishedOrder(Number(event.target.value))}
-                  />
-                </label>
-              </div>
-
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                  padding: "12px 14px",
-                  borderRadius: 12,
-                  background: featured ? "rgba(2,155,224,0.1)" : "#F8FAFC",
-                  border: `1px solid ${featured ? "#029BE0" : "#E2E8F0"}`,
-                  fontSize: 13,
-                  fontWeight: 800,
-                  color: "#062A4E",
-                  cursor: "pointer",
-                }}
-              >
+            <div className="form-2col">
+              <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155" }}>
+                Lien vidéo Réseau Social (YouTube, Facebook, TikTok, Instagram, X…) ou code embed
                 <input
-                  type="checkbox"
-                  checked={featured}
-                  onChange={(event) => setFeatured(event.target.checked)}
+                  className="field"
+                  style={{ marginTop: 5, marginBottom: 0 }}
+                  type="text"
+                  value={videoUrl}
+                  onChange={(event) => void handleSocialVideoPaste(event.target.value)}
+                  placeholder="Collez ici le lien de la vidéo (ex: https://www.facebook.com/... ou https://youtu.be/...)"
                 />
-                <span>
-                  ⭐ Placer cet article « À LA UNE » (mis en avant en tête de la page d&apos;accueil)
-                </span>
+              </label>
+
+              <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155" }}>
+                Titre / Légende de la vidéo (optionnel)
+                <input
+                  className="field"
+                  style={{ marginTop: 5, marginBottom: 0 }}
+                  type="text"
+                  value={videoTitle}
+                  onChange={(event) => setVideoTitle(event.target.value)}
+                  placeholder="Ex : Reportage vidéo en direct du terrain"
+                />
               </label>
             </div>
 
-            {/* Boutons de validation */}
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                gap: 10,
+                marginTop: 12,
+              }}
+            >
+              <button
+                type="button"
+                className="btn-navy"
+                style={{ padding: "9px 15px", fontSize: 12 }}
+                disabled={videoProgress !== null}
+                onClick={() => videoInputRef.current?.click()}
+              >
+                {videoProgress !== null
+                  ? `Téléversement vidéo (${videoProgress}%)…`
+                  : "📹 Importer un fichier vidéo (MP4, WebM, MOV, toutes versions)"}
+              </button>
+              {resolvingSocial && (
+                <span style={{ fontSize: 12, color: "#077EC0", fontWeight: 700 }}>
+                  Résolution du lien court réseau social…
+                </span>
+              )}
+              {parsedVideo && (
+                <span style={{ fontSize: 12, color: "#047857", fontWeight: 700 }}>
+                  ✓ Détecté : {parsedVideo.platform}
+                </span>
+              )}
+            </div>
+
+            {videoUrl.trim() && (
+              <div style={{ marginTop: 14 }}>
+                <VideoEmbedPlayer url={videoUrl} title={videoTitle || title} poster={image} />
+              </div>
+            )}
+          </section>
+
+          {/* ZONE 5 : ESPACE DE PUBLICATION AUDIO (MP3, MP4/M4A, WAV/WAVE & TOUTES VERSIONS) */}
+          <section className="pub-zone">
+            <div className="pub-zone-header">
+              <div>
+                <span className="pub-step-badge">🎙️ 5. Espace Audio (MP3, MP4, WAV &amp; toutes versions)</span>
+                <h3 className="pub-zone-title">
+                  Joindre un enregistrement audio, podcast ou déclaration vocale
+                </h3>
+                <p className="pub-zone-desc">
+                  Importez n&apos;importe quel format audio : <strong>MP3, MP4 / M4A, WAV / WAVE,
+                  OGG, OPUS, AAC, FLAC, WEBM, AMR, AIFF, WMA</strong>, ou collez un lien audio /
+                  SoundCloud / Spotify.
+                </p>
+              </div>
+              {audioUrl && (
+                <button
+                  type="button"
+                  className="btn-light"
+                  style={{ padding: "6px 11px", fontSize: 11.5 }}
+                  onClick={() => {
+                    setAudioUrl("");
+                    setAudioTitle("");
+                    if (audioInputRef.current) audioInputRef.current.value = "";
+                  }}
+                >
+                  ✕ Retirer l&apos;audio
+                </button>
+              )}
+            </div>
+
+            <input
+              ref={audioInputRef}
+              type="file"
+              accept="audio/*,video/mp4,.mp3,.mp4,.m4a,.m4b,.wav,.wave,.ogg,.oga,.opus,.aac,.flac,.webm,.amr,.3gp,.aif,.aiff,.wma"
+              style={{ display: "none" }}
+              onChange={(event) => void handleAudioFile(event.target.files?.[0])}
+            />
+
+            <div className="form-2col">
+              <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155" }}>
+                Lien audio (ou fichier importé automatiquement ci-dessous)
+                <input
+                  className="field"
+                  style={{ marginTop: 5, marginBottom: 0 }}
+                  type="text"
+                  value={audioUrl}
+                  onChange={(event) => setAudioUrl(event.target.value)}
+                  placeholder="Importez un fichier MP3/MP4/WAV ou collez un lien audio…"
+                />
+              </label>
+
+              <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155" }}>
+                Titre de l&apos;extrait audio / intervenant
+                <input
+                  className="field"
+                  style={{ marginTop: 5, marginBottom: 0 }}
+                  type="text"
+                  value={audioTitle}
+                  onChange={(event) => setAudioTitle(event.target.value)}
+                  placeholder="Ex : Déclaration audio / Bulletin vocal en Tamasheq & Français"
+                />
+              </label>
+            </div>
+
+            <div style={{ marginTop: 12 }}>
+              <button
+                type="button"
+                className="btn-navy"
+                style={{ padding: "9px 15px", fontSize: 12 }}
+                disabled={audioProgress !== null}
+                onClick={() => audioInputRef.current?.click()}
+              >
+                {audioProgress !== null
+                  ? `Téléversement audio (${audioProgress}%)…`
+                  : "🎵 Importer un fichier Audio (MP3, MP4/M4A, WAV/WAVE, OGG, AAC, FLAC…)"}
+              </button>
+            </div>
+
+            {audioUrl.trim() && (
+              <div style={{ marginTop: 14 }}>
+                <AudioEmbedPlayer url={audioUrl} title={audioTitle || title} subtitle={author} />
+              </div>
+            )}
+          </section>
+
+          {/* PARAMÈTRES COMPLÉMENTAIRES & VALIDATION */}
+          <section className="pub-zone">
+            <div className="pub-zone-header">
+              <div>
+                <span className="pub-step-badge">⚙️ Signature &amp; Mise en avant</span>
+                <h3 className="pub-zone-title">Lieu, auteur, étiquettes et mise à la Une</h3>
+              </div>
+            </div>
+
+            <div className="form-2col">
+              <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155" }}>
+                Lieu / Région de l&apos;information
+                <input
+                  className="field"
+                  style={{ marginTop: 5, marginBottom: 0 }}
+                  type="text"
+                  value={location}
+                  onChange={(event) => setLocation(event.target.value)}
+                  placeholder="Algérie"
+                />
+              </label>
+
+              <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155" }}>
+                Auteur / Rédaction
+                <input
+                  className="field"
+                  style={{ marginTop: 5, marginBottom: 0 }}
+                  type="text"
+                  value={author}
+                  onChange={(event) => setAuthor(event.target.value)}
+                  placeholder="Rédaction ZEINI CANAL INFO"
+                />
+              </label>
+            </div>
+
+            <div className="form-2col" style={{ marginTop: 10 }}>
+              <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155" }}>
+                Date / Heure affichée
+                <div style={{ display: "flex", gap: 6, marginTop: 5 }}>
+                  <input
+                    className="field"
+                    style={{ marginBottom: 0, flex: 1 }}
+                    type="text"
+                    value={publishedAt}
+                    onChange={(event) => setPublishedAt(event.target.value)}
+                    placeholder="À l'instant"
+                  />
+                  <button
+                    type="button"
+                    className="btn-light"
+                    style={{ padding: "8px 11px", fontSize: 11, whiteSpace: "nowrap" }}
+                    onClick={() => setPublishedAt(formatFrenchDateNow())}
+                  >
+                    📅 Maintenant
+                  </button>
+                </div>
+              </label>
+
+              <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155" }}>
+                Temps de lecture (calculé automatiquement si vide)
+                <input
+                  className="field"
+                  style={{ marginTop: 5, marginBottom: 0 }}
+                  type="text"
+                  value={readTime}
+                  onChange={(event) => setReadTime(event.target.value)}
+                  placeholder={estimatedReadTime}
+                />
+              </label>
+            </div>
+
+            <div className="form-2col" style={{ marginTop: 10 }}>
+              <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155" }}>
+                Étiquettes / Mots-clés (séparés par des virgules)
+                <input
+                  className="field"
+                  style={{ marginTop: 5, marginBottom: 0 }}
+                  type="text"
+                  value={tagsText}
+                  onChange={(event) => setTagsText(event.target.value)}
+                  placeholder="Algérie, Actualité, Sahara"
+                />
+              </label>
+
+              <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155" }}>
+                Ordre de priorité (1 = en tête)
+                <input
+                  className="field"
+                  style={{ marginTop: 5, marginBottom: 0 }}
+                  type="number"
+                  min={0}
+                  max={999}
+                  value={publishedOrder}
+                  onChange={(event) => setPublishedOrder(Number(event.target.value))}
+                />
+              </label>
+            </div>
+
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                marginTop: 12,
+                padding: "12px 14px",
+                borderRadius: 12,
+                background: featured ? "rgba(2,155,224,0.1)" : "#F8FAFC",
+                border: `1px solid ${featured ? "#029BE0" : "#E2E8F0"}`,
+                fontSize: 13,
+                fontWeight: 800,
+                color: "#062A4E",
+                cursor: "pointer",
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={featured}
+                onChange={(event) => setFeatured(event.target.checked)}
+              />
+              <span>
+                ⭐ Placer cet article « À LA UNE » (en tête de la page d&apos;accueil)
+              </span>
+            </label>
+
             <div
               style={{
                 display: "flex",
@@ -847,7 +1172,7 @@ export default function ArticlePublisher({
               }}
             >
               <span style={{ fontSize: 12, color: "#64748B", fontWeight: 600 }}>
-                Les champs marqués d&apos;une étoile (*) sont obligatoires.
+                Photo + Chapeau + Détails écrits sont vérifiés avant mise en ligne.
               </span>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
                 {onCancel && (
@@ -855,19 +1180,24 @@ export default function ArticlePublisher({
                     Annuler
                   </button>
                 )}
-                <button type="submit" className="live-cta" style={{ padding: "13px 22px", fontSize: 13.5 }} disabled={saving || processingPhoto}>
+                <button
+                  type="submit"
+                  className="live-cta"
+                  style={{ padding: "13px 22px", fontSize: 13.5 }}
+                  disabled={saving || isUploadingAny}
+                >
                   {saving
                     ? "Publication en cours…"
                     : editingId
                       ? "💾 Enregistrer les modifications"
-                      : "🚀 Publier l'article sur le site"}
+                      : "🚀 Publier l'information sur le site"}
                 </button>
               </div>
             </div>
           </section>
         </form>
 
-        {/* APERÇU EN DIRECT DE L'ARTICLE */}
+        {/* APERÇU EN DIRECT COMPLET */}
         {showPreview && (
           <aside className="pub-preview-card" aria-label="Aperçu en direct de l'article">
             <div className="pub-preview-head">
@@ -888,7 +1218,7 @@ export default function ArticlePublisher({
                   marginTop: 6,
                 }}
               >
-                {title.trim() || "Le titre de votre article s'affichera ici"}
+                {title.trim() || "Le titre de votre information s'affichera ici"}
               </h3>
               <p
                 style={{
@@ -902,7 +1232,7 @@ export default function ArticlePublisher({
                 }}
               >
                 {subtitle.trim() ||
-                  "Le chapeau de votre article (résumé d'accroche) apparaîtra ici sous le titre."}
+                  "Le chapeau de votre article (résumé d'accroche) apparaîtra ici."}
               </p>
 
               <div className="art-meta" style={{ marginTop: 10 }}>
@@ -916,14 +1246,19 @@ export default function ArticlePublisher({
                   borderRadius: 12,
                   overflow: "hidden",
                   border: "1px solid #E2E8F0",
-                  background: "#F5F5F5",
+                  background: imageFit === "contain" ? "#0F172A" : "#F5F5F5",
                 }}
               >
                 {image ? (
                   <img
                     src={image}
                     alt={title || "Aperçu"}
-                    style={{ width: "100%", aspectRatio: "16 / 10", objectFit: "cover" }}
+                    style={{
+                      width: "100%",
+                      aspectRatio: imageFit === "natural" ? undefined : "16 / 10",
+                      objectFit: imageFit === "contain" ? "contain" : "cover",
+                      display: "block",
+                    }}
                   />
                 ) : (
                   <div
@@ -938,7 +1273,7 @@ export default function ArticlePublisher({
                       textAlign: "center",
                     }}
                   >
-                    📷 Emplacement de la photo (16:10)
+                    📷 Emplacement de la photo obligatoire
                   </div>
                 )}
                 {imageCaption.trim() && (
@@ -948,12 +1283,25 @@ export default function ArticlePublisher({
                       fontSize: 11.5,
                       color: "#475569",
                       fontStyle: "italic",
+                      background: "#F5F5F5",
                     }}
                   >
                     {imageCaption}
                   </figcaption>
                 )}
               </figure>
+
+              {audioUrl.trim() && (
+                <div style={{ margin: "12px 0" }}>
+                  <AudioEmbedPlayer url={audioUrl} title={audioTitle || title} subtitle={author} />
+                </div>
+              )}
+
+              {videoUrl.trim() && (
+                <div style={{ margin: "12px 0" }}>
+                  <VideoEmbedPlayer url={videoUrl} title={videoTitle || title} poster={image} />
+                </div>
+              )}
 
               <div style={{ marginTop: 14 }}>
                 {paragraphs.length > 0 ? (
@@ -968,8 +1316,7 @@ export default function ArticlePublisher({
                   ))
                 ) : (
                   <p style={{ fontSize: 13, color: "#94A3B8", fontStyle: "italic" }}>
-                    Les paragraphes détaillés de l&apos;information s&apos;afficheront ici au fur et à
-                    mesure de votre saisie…
+                    Les détails écrits de l&apos;article s&apos;afficheront ici…
                   </p>
                 )}
               </div>

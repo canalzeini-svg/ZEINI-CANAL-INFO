@@ -2,17 +2,25 @@
 /* eslint-disable @next/next/no-img-element */
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import ArticlePublisher, { type EditableArticle } from "@/components/ArticlePublisher";
+import { AudioEmbedPlayer, VideoEmbedPlayer } from "@/components/MediaEmbed";
 import ZeiniLogo from "@/components/ZeiniLogo";
+import {
+  formatDurationLabel,
+  resolveSocialVideoUrl,
+  uploadMediaFileToSite,
+} from "@/lib/client-upload";
+import { getAutoThumbnailForVideoUrl } from "@/lib/media-embed";
 import type { ArticleTypeRow } from "@/lib/site-types";
 
 type Tab =
   | "overview"
   | "publier"
   | "articles"
-  | "types"
   | "broadcasts"
+  | "audios"
+  | "types"
   | "ticker"
   | "schedule"
   | "tips"
@@ -22,11 +30,12 @@ type Tab =
 type AnyRow = Record<string, unknown> & { id: string | number };
 
 const TABS: { key: Tab; label: string; icon: string }[] = [
-  { key: "overview", label: "Aperçu", icon: "📊" },
-  { key: "publier", label: "Publier une info", icon: "✍️" },
+  { key: "overview", label: "Aperçu & Réinitialisation", icon: "📊" },
+  { key: "publier", label: "Publier un article", icon: "✍️" },
   { key: "articles", label: "Articles publiés", icon: "📰" },
+  { key: "broadcasts", label: "Publier Vidéo / Réseaux", icon: "🎬" },
+  { key: "audios", label: "Publier Audio (MP3/WAV/MP4)", icon: "🎙️" },
   { key: "types", label: "Types d'articles", icon: "🏷️" },
-  { key: "broadcasts", label: "Émissions", icon: "📺" },
   { key: "ticker", label: "Fil continu", icon: "⚡" },
   { key: "schedule", label: "Grille TV", icon: "🕒" },
   { key: "tips", label: "Témoignages", icon: "💬" },
@@ -71,6 +80,7 @@ export default function AdminPanel({
   const isOwner = admin.role === "owner";
   const [tab, setTab] = useState<Tab>("overview");
   const [stats, setStats] = useState<Record<string, number> | null>(null);
+  const [demoResetDone, setDemoResetDone] = useState(false);
   const [rows, setRows] = useState<AnyRow[]>([]);
   const [types, setTypes] = useState<ArticleTypeRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -80,6 +90,19 @@ export default function AdminPanel({
   const [editingArticle, setEditingArticle] = useState<EditableArticle | null>(null);
   const [form, setForm] = useState<Record<string, unknown>>({});
 
+  // État pour les téléversements vidéo/audio/miniature dans les onglets dédiés
+  const [uploadPct, setUploadPct] = useState<number | null>(null);
+  const [thumbPct, setThumbPct] = useState<number | null>(null);
+  const videoFileRef = useRef<HTMLInputElement | null>(null);
+  const videoThumbRef = useRef<HTMLInputElement | null>(null);
+  const audioFileRef = useRef<HTMLInputElement | null>(null);
+  const audioCoverRef = useRef<HTMLInputElement | null>(null);
+
+  // État pour le bouton de réinitialisation des tests
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [clearSubsOnReset, setClearSubsOnReset] = useState(false);
+  const [resetPending, setResetPending] = useState(false);
+
   const load = useCallback(async (nextTab: Tab) => {
     setLoading(true);
     setError(null);
@@ -87,6 +110,7 @@ export default function AdminPanel({
       if (nextTab === "overview") {
         const payload = await api("/api/admin/stats");
         setStats(payload.stats as Record<string, number>);
+        setDemoResetDone(Boolean(payload.demoReset));
       } else if (nextTab === "publier") {
         const typePayload = await api("/api/admin/types");
         setTypes((typePayload.types as ArticleTypeRow[]) ?? []);
@@ -98,15 +122,17 @@ export default function AdminPanel({
               ? "types"
               : nextTab === "broadcasts"
                 ? "broadcasts"
-                : nextTab === "ticker"
-                  ? "ticker"
-                  : nextTab === "schedule"
-                    ? "schedule"
-                    : nextTab === "tips"
-                      ? "tips"
-                      : nextTab === "admins"
-                        ? "admins"
-                        : "subscribers";
+                : nextTab === "audios"
+                  ? "audios"
+                  : nextTab === "ticker"
+                    ? "ticker"
+                    : nextTab === "schedule"
+                      ? "schedule"
+                      : nextTab === "tips"
+                        ? "tips"
+                        : nextTab === "admins"
+                          ? "admins"
+                          : "subscribers";
         const payload = await api(`/api/admin/${nextTab}`);
         setRows((payload[key] as AnyRow[]) ?? []);
         if (nextTab === "articles") {
@@ -125,7 +151,10 @@ export default function AdminPanel({
     let cancelled = false;
     api("/api/admin/stats")
       .then((payload) => {
-        if (!cancelled) setStats(payload.stats as Record<string, number>);
+        if (!cancelled) {
+          setStats(payload.stats as Record<string, number>);
+          setDemoResetDone(Boolean(payload.demoReset));
+        }
       })
       .catch((err) => {
         if (!cancelled) setError(err instanceof Error ? err.message : "Chargement impossible.");
@@ -164,6 +193,108 @@ export default function AdminPanel({
     switchTab("publier");
   }
 
+  const set = (key: string, value: unknown) => setForm((prev) => ({ ...prev, [key]: value }));
+
+  async function handleBroadcastVideoUpload(file: File | null | undefined) {
+    if (!file) return;
+    setError(null);
+    setUploadPct(1);
+    try {
+      const res = await uploadMediaFileToSite(file, "video", (pct) => setUploadPct(pct));
+      set("videoUrl", res.url);
+      if (!form.title) set("title", file.name.replace(/\.[^.]+$/, ""));
+      if (!form.duration && res.durationSec) set("duration", formatDurationLabel(res.durationSec));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Échec de l'import vidéo.");
+    } finally {
+      setUploadPct(null);
+    }
+  }
+
+  async function handleBroadcastThumbUpload(file: File | null | undefined) {
+    if (!file) return;
+    setError(null);
+    setThumbPct(1);
+    try {
+      const res = await uploadMediaFileToSite(file, "image", (pct) => setThumbPct(pct));
+      set("thumbnail", res.url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Échec de l'import de l'image.");
+    } finally {
+      setThumbPct(null);
+    }
+  }
+
+  async function handleStandaloneAudioUpload(file: File | null | undefined) {
+    if (!file) return;
+    setError(null);
+    setUploadPct(1);
+    try {
+      const res = await uploadMediaFileToSite(file, "audio", (pct) => setUploadPct(pct));
+      set("audioUrl", res.url);
+      if (!form.title) set("title", file.name.replace(/\.[^.]+$/, ""));
+      if (!form.duration && res.durationSec) set("duration", formatDurationLabel(res.durationSec));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Échec de l'import audio.");
+    } finally {
+      setUploadPct(null);
+    }
+  }
+
+  async function handleAudioCoverUpload(file: File | null | undefined) {
+    if (!file) return;
+    setError(null);
+    setThumbPct(1);
+    try {
+      const res = await uploadMediaFileToSite(file, "image", (pct) => setThumbPct(pct));
+      set("coverImage", res.url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Échec de l'import de l'image.");
+    } finally {
+      setThumbPct(null);
+    }
+  }
+
+  async function handlePasteBroadcastVideoUrl(val: string) {
+    set("videoUrl", val);
+    const trimmed = val.trim();
+    if (!trimmed) return;
+    let finalUrl = trimmed;
+    if (
+      trimmed.includes("vm.tiktok.com") ||
+      trimmed.includes("vt.tiktok.com") ||
+      trimmed.includes("fb.watch") ||
+      trimmed.includes("facebook.com/share/")
+    ) {
+      finalUrl = await resolveSocialVideoUrl(trimmed);
+      set("videoUrl", finalUrl);
+    }
+    const autoThumb = getAutoThumbnailForVideoUrl(finalUrl);
+    if (autoThumb && !form.thumbnail) {
+      set("thumbnail", autoThumb);
+    }
+  }
+
+  async function executeResetDemoData() {
+    setResetPending(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const payload = await api("/api/admin/reset", {
+        method: "POST",
+        body: JSON.stringify({ confirm: true, clearSubscribers: clearSubsOnReset }),
+      });
+      setConfirmResetOpen(false);
+      setDemoResetDone(true);
+      setNotice(String(payload.message ?? "Réinitialisation effectuée avec succès."));
+      await load("overview");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Réinitialisation impossible.");
+    } finally {
+      setResetPending(false);
+    }
+  }
+
   async function save() {
     setError(null);
     try {
@@ -192,6 +323,19 @@ export default function AdminPanel({
         } else {
           await api("/api/admin/broadcasts", { method: "POST", body: JSON.stringify(payload) });
         }
+      } else if (tab === "audios") {
+        const payload = {
+          ...form,
+          isRadioLive: Boolean(form.isRadioLive),
+        };
+        if (editing) {
+          await api(`/api/admin/audios/${editing.id}`, {
+            method: "PUT",
+            body: JSON.stringify(payload),
+          });
+        } else {
+          await api("/api/admin/audios", { method: "POST", body: JSON.stringify(payload) });
+        }
       } else if (tab === "ticker") {
         const payload = { ...form, urgent: Boolean(form.urgent) };
         if (editing) {
@@ -212,7 +356,7 @@ export default function AdminPanel({
           await api("/api/admin/schedule", { method: "POST", body: JSON.stringify(form) });
         }
       }
-      setNotice("Enregistré.");
+      setNotice("Publication enregistrée avec succès.");
       setEditing(null);
       setForm({});
       await load(tab);
@@ -284,8 +428,6 @@ export default function AdminPanel({
     window.location.reload();
   }
 
-  const set = (key: string, value: unknown) => setForm((prev) => ({ ...prev, [key]: value }));
-
   return (
     <div style={{ maxWidth: 1240, margin: "0 auto", padding: "20px 14px 60px" }}>
       <header
@@ -314,9 +456,26 @@ export default function AdminPanel({
           <button type="button" className="live-cta" onClick={openNewArticlePublisher}>
             ✍️ Publier un article
           </button>
-          <Link className="btn-light" href="/admin/publier" style={{ textDecoration: "none" }}>
-            ↗ Page de publication
-          </Link>
+          <button
+            type="button"
+            className="btn-light"
+            onClick={() => {
+              startCreate();
+              switchTab("broadcasts");
+            }}
+          >
+            🎬 Publier une vidéo
+          </button>
+          <button
+            type="button"
+            className="btn-light"
+            onClick={() => {
+              startCreate();
+              switchTab("audios");
+            }}
+          >
+            🎙️ Publier un audio
+          </button>
           <Link className="btn-light" href="/" style={{ textDecoration: "none" }}>
             ← Voir le site
           </Link>
@@ -358,9 +517,10 @@ export default function AdminPanel({
       )}
       {loading && <p style={{ fontSize: 13, color: "#64748B" }}>Chargement…</p>}
 
-      {/* ONGLET APERÇU */}
+      {/* ONGLET APERÇU & BOUTON DE RÉINITIALISATION DES TESTS */}
       {!loading && tab === "overview" && (
         <div style={{ display: "grid", gap: 20 }}>
+          {/* Accès rapide aux 3 espaces de publication */}
           <div
             className="form-card"
             style={{
@@ -373,36 +533,53 @@ export default function AdminPanel({
             }}
           >
             <div>
-              <div className="sec-kicker">✍️ PUBLICATION D&apos;INFORMATIONS</div>
+              <div className="sec-kicker">✍️ SALLE DE PUBLICATION MULTIMÉDIA</div>
               <h2 style={{ fontSize: 20, fontWeight: 800, color: "#062A4E", marginTop: 4 }}>
-                Publier un nouvel article ou une information
+                Publier vos informations (Articles écrits + Photos, Vidéos &amp; Audios)
               </h2>
-              <p style={{ fontSize: 13, color: "#475569", marginTop: 4, maxWidth: 680 }}>
-                Accédez à la salle de publication complète avec{" "}
-                <strong>la place de la photo</strong> (import mobile/PC ou lien),{" "}
-                <strong>la place du chapeau</strong> et{" "}
-                <strong>la place des détails de l&apos;article</strong>.
+              <p style={{ fontSize: 13, color: "#475569", marginTop: 4, maxWidth: 700 }}>
+                Publiez un <strong>article complet</strong> (photo toutes dimensions + chapeau +
+                détails écrits + vidéo/audio), une <strong>vidéo / lien réseau social</strong>{" "}
+                (YouTube, Facebook, TikTok, Instagram, X…) ou un{" "}
+                <strong>audio (MP3, MP4/M4A, WAV/WAVE…)</strong>.
               </p>
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
               <button type="button" className="live-cta" onClick={openNewArticlePublisher}>
-                ✍️ Publier maintenant
+                ✍️ Nouvel Article complet
               </button>
-              <Link className="btn-navy" href="/admin/publier" style={{ textDecoration: "none" }}>
-                Ouvrir /admin/publier ↗
-              </Link>
+              <button
+                type="button"
+                className="btn-navy"
+                onClick={() => {
+                  startCreate();
+                  switchTab("broadcasts");
+                }}
+              >
+                🎬 Nouvelle Vidéo
+              </button>
+              <button
+                type="button"
+                className="btn-navy"
+                onClick={() => {
+                  startCreate();
+                  switchTab("audios");
+                }}
+              >
+                🎙️ Nouvel Audio
+              </button>
             </div>
           </div>
 
           {stats && (
             <div className="articles-grid">
               {[
-                ["📰", "Articles", stats.articles, "articles"],
-                ["🏷️", "Types d'articles", stats.types, "types"],
-                ["📺", "Émissions", stats.broadcasts, "broadcasts"],
-                ["⚡", "Fil continu", stats.ticker, "ticker"],
-                ["💬", "Témoignages", stats.tips, "tips"],
-                ["📬", "Abonnés", stats.subscribers, "subscribers"],
+                ["📰", "Articles publiés", stats.articles ?? 0, "articles"],
+                ["🎬", "Vidéos & Réseaux", stats.broadcasts ?? 0, "broadcasts"],
+                ["🎙️", "Audios (MP3/WAV/MP4)", stats.audios ?? 0, "audios"],
+                ["🏷️", "Types d'articles", stats.types ?? 0, "types"],
+                ["⚡", "Fil continu", stats.ticker ?? 0, "ticker"],
+                ["📬", "Abonnés", stats.subscribers ?? 0, "subscribers"],
               ].map(([icon, label, value, targetTab]) => (
                 <button
                   key={String(label)}
@@ -418,10 +595,126 @@ export default function AdminPanel({
               ))}
             </div>
           )}
+
+          {/* BOUTON DE RÉINITIALISATION DES EXEMPLES DE TEST (PROPRIÉTAIRE UNIQUEMENT) */}
+          {isOwner && (
+            <div
+              className="form-card"
+              style={{
+                borderColor: demoResetDone ? "#A7F3D0" : "#FED7AA",
+                background: demoResetDone ? "#F0FDF4" : "#FFFBEB",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 14,
+                }}
+              >
+                <div>
+                  <div
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 800,
+                      letterSpacing: "0.06em",
+                      color: demoResetDone ? "#047857" : "#B45309",
+                      textTransform: "uppercase",
+                    }}
+                  >
+                    {demoResetDone
+                      ? "✓ SITE PRÊT POUR LES VRAIES PUBLICATIONS"
+                      : "🧹 PASSER EN PRODUCTION — EFFACER LES DONNÉES DE TEST"}
+                  </div>
+                  <h3 style={{ fontSize: 17, fontWeight: 800, color: "#062A4E", marginTop: 4 }}>
+                    Réinitialiser les exemples de test et démarrer vos vraies publications
+                  </h3>
+                  <p style={{ fontSize: 12.5, color: "#475569", marginTop: 4, maxWidth: 720 }}>
+                    Ce bouton supprime tous les articles d&apos;exemple, vidéos de démonstration,
+                    messages du fil continu, programmes TV et témoignages de test, et empêche leur
+                    réapparition automatique.{" "}
+                    <strong>
+                      Vos comptes administrateurs et les catégories de classement des médias sont
+                      conservés.
+                    </strong>
+                  </p>
+                </div>
+
+                {!confirmResetOpen ? (
+                  <button
+                    type="button"
+                    className="btn-navy"
+                    style={{ background: "#B91C1C", whiteSpace: "nowrap" }}
+                    onClick={() => setConfirmResetOpen(true)}
+                  >
+                    🧹 Réinitialiser toutes les données de test
+                  </button>
+                ) : null}
+              </div>
+
+              {confirmResetOpen && (
+                <div
+                  style={{
+                    marginTop: 14,
+                    padding: 16,
+                    borderRadius: 12,
+                    background: "#FFFFFF",
+                    border: "1px solid #FCA5A5",
+                  }}
+                >
+                  <div style={{ fontSize: 13.5, fontWeight: 800, color: "#991B1B" }}>
+                    ⚠ Confirmez-vous la suppression de tous les contenus actuels de test pour
+                    démarrer les vraies publications ?
+                  </div>
+                  <label
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      color: "#334155",
+                      marginTop: 10,
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={clearSubsOnReset}
+                      onChange={(e) => setClearSubsOnReset(e.target.checked)}
+                    />
+                    Effacer également la liste des abonnés e-mail de test
+                  </label>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 12 }}>
+                    <button
+                      type="button"
+                      className="btn-navy"
+                      style={{ background: "#DC2626" }}
+                      disabled={resetPending}
+                      onClick={() => void executeResetDemoData()}
+                    >
+                      {resetPending
+                        ? "Réinitialisation en cours…"
+                        : "✓ Oui, tout réinitialiser et commencer les vraies publications"}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-light"
+                      disabled={resetPending}
+                      onClick={() => setConfirmResetOpen(false)}
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
-      {/* ONGLET STUDIO DE PUBLICATION D'ARTICLES / INFORMATIONS */}
+      {/* ONGLET STUDIO DE PUBLICATION D'ARTICLES COMPLETS */}
       {!loading && tab === "publier" && (
         <ArticlePublisher
           key={editingArticle?.id ?? "new"}
@@ -456,7 +749,7 @@ export default function AdminPanel({
                 Articles &amp; informations publiés ({rows.length})
               </h3>
               <p style={{ fontSize: 12.5, color: "#64748B", marginTop: 2 }}>
-                Gérez les articles en ligne, modifiez leur photo, leur chapeau ou leurs détails.
+                Gérez vos articles (photo, chapeau, détails écrits, vidéo et audio joints).
               </p>
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
@@ -464,7 +757,7 @@ export default function AdminPanel({
                 + Publier un nouvel article
               </button>
               <Link className="btn-light" href="/admin/publier" style={{ textDecoration: "none" }}>
-                Page dédiée ↗
+                Page /admin/publier ↗
               </Link>
             </div>
           </div>
@@ -544,6 +837,34 @@ export default function AdminPanel({
                             {typeObj.icon} {typeObj.name}
                           </span>
                         )}
+                        {Boolean(row.videoUrl) && (
+                          <span
+                            style={{
+                              fontSize: 10,
+                              fontWeight: 800,
+                              padding: "2px 7px",
+                              borderRadius: 5,
+                              background: "#FEE2E2",
+                              color: "#991B1B",
+                            }}
+                          >
+                            🎬 VIDÉO
+                          </span>
+                        )}
+                        {Boolean(row.audioUrl) && (
+                          <span
+                            style={{
+                              fontSize: 10,
+                              fontWeight: 800,
+                              padding: "2px 7px",
+                              borderRadius: 5,
+                              background: "#EDE9FE",
+                              color: "#5B21B6",
+                            }}
+                          >
+                            🎙️ AUDIO
+                          </span>
+                        )}
                       </div>
                       <div style={{ fontSize: 14, fontWeight: 800, color: "#062A4E" }}>
                         {String(row.title)}
@@ -600,15 +921,21 @@ export default function AdminPanel({
               );
             })}
             {rows.length === 0 && (
-              <p style={{ fontSize: 13, color: "#64748B" }}>Aucun article publié pour le moment.</p>
+              <p style={{ fontSize: 13, color: "#64748B" }}>
+                Aucun article publié. Cliquez sur « + Publier un nouvel article » pour commencer.
+              </p>
             )}
           </div>
         </div>
       )}
 
-      {/* AUTRES ONGLETS DE GESTION : TYPES, ÉMISSIONS, FIL CONTINU, GRILLE TV */}
+      {/* ESPACE DÉDIÉ : PUBLIER VIDÉOS / LIENS RÉSEAUX SOCIAUX & AUDIOS */}
       {!loading &&
-        (tab === "types" || tab === "broadcasts" || tab === "ticker" || tab === "schedule") && (
+        (tab === "broadcasts" ||
+          tab === "audios" ||
+          tab === "types" ||
+          tab === "ticker" ||
+          tab === "schedule") && (
           <div style={{ display: "grid", gap: 18 }}>
             <div className="form-card">
               <div
@@ -620,15 +947,360 @@ export default function AdminPanel({
                   flexWrap: "wrap",
                 }}
               >
-                <h3 style={{ fontSize: 16, fontWeight: 800 }}>
-                  {editing ? "Modifier" : "Nouveau"} — {TABS.find((t) => t.key === tab)?.label}
-                </h3>
+                <div>
+                  <h3 style={{ fontSize: 17, fontWeight: 800, color: "#062A4E" }}>
+                    {editing ? "Modifier" : "Nouvelle publication"} —{" "}
+                    {TABS.find((t) => t.key === tab)?.label}
+                  </h3>
+                  {tab === "broadcasts" && (
+                    <p style={{ fontSize: 12.5, color: "#64748B", marginTop: 2 }}>
+                      Collez un lien vidéo depuis{" "}
+                      <strong>YouTube, Facebook, TikTok, Instagram, X/Twitter, Vimeo, Dailymotion</strong>{" "}
+                      (affichée exactement comme sur le réseau social dans le lecteur principal du
+                      site) ou importez n&apos;importe quel fichier vidéo (MP4, WebM, MOV…).
+                    </p>
+                  )}
+                  {tab === "audios" && (
+                    <p style={{ fontSize: 12.5, color: "#64748B", marginTop: 2 }}>
+                      Importez un fichier audio{" "}
+                      <strong>MP3, MP4/M4A, WAV/WAVE, OGG, OPUS, AAC, FLAC, WEBM</strong> (toutes
+                      versions) ou collez un lien audio / podcast.
+                    </p>
+                  )}
+                </div>
                 <button type="button" className="btn-light" onClick={startCreate}>
                   + Nouveau
                 </button>
               </div>
 
-              <div style={{ display: "grid", gap: 10, marginTop: 14 }}>
+              <div style={{ display: "grid", gap: 12, marginTop: 14 }}>
+                {tab === "broadcasts" && (
+                  <>
+                    <input
+                      ref={videoFileRef}
+                      type="file"
+                      accept="video/*,.mp4,.m4v,.webm,.mov,.ogv,.ogg,.mkv,.3gp,.avi,.mpeg,.mpg"
+                      style={{ display: "none" }}
+                      onChange={(e) => void handleBroadcastVideoUpload(e.target.files?.[0])}
+                    />
+                    <input
+                      ref={videoThumbRef}
+                      type="file"
+                      accept="image/*,.jpg,.jpeg,.png,.webp,.avif,.gif,.svg,.bmp"
+                      style={{ display: "none" }}
+                      onChange={(e) => void handleBroadcastThumbUpload(e.target.files?.[0])}
+                    />
+
+                    <Field label="Titre de la vidéo / de l'émission *">
+                      <input
+                        className="field"
+                        value={String(form.title ?? "")}
+                        onChange={(e) => set("title", e.target.value)}
+                        placeholder="Ex : Édition spéciale en direct — Reportage terrain"
+                      />
+                    </Field>
+
+                    <div
+                      style={{
+                        padding: 14,
+                        borderRadius: 12,
+                        background: "#F0F9FF",
+                        border: "1px solid #BAE6FD",
+                        display: "grid",
+                        gap: 10,
+                      }}
+                    >
+                      <Field label="Lien vidéo Réseau Social (YouTube, Facebook, TikTok, Instagram, X…) ou fichier importé *">
+                        <input
+                          className="field"
+                          style={{ background: "#FFFFFF", marginBottom: 0 }}
+                          value={String(form.videoUrl ?? "")}
+                          onChange={(e) => void handlePasteBroadcastVideoUrl(e.target.value)}
+                          placeholder="Collez ici le lien YouTube / Facebook / TikTok / Instagram / X ou importez une vidéo…"
+                        />
+                      </Field>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+                        <button
+                          type="button"
+                          className="btn-navy"
+                          style={{ padding: "8px 14px", fontSize: 12 }}
+                          disabled={uploadPct !== null}
+                          onClick={() => videoFileRef.current?.click()}
+                        >
+                          {uploadPct !== null
+                            ? `Téléversement vidéo (${uploadPct}%)…`
+                            : "📹 Importer un fichier vidéo (MP4, WebM, MOV, toutes versions)"}
+                        </button>
+                      </div>
+
+                      {Boolean(form.videoUrl) && (
+                        <div style={{ marginTop: 6 }}>
+                          <VideoEmbedPlayer
+                            url={String(form.videoUrl)}
+                            title={String(form.title ?? "Aperçu vidéo")}
+                            poster={String(form.thumbnail ?? "")}
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="form-2col">
+                      <Field label="Nom de l'émission / Programme">
+                        <input
+                          className="field"
+                          value={String(form.showName ?? "")}
+                          onChange={(e) => set("showName", e.target.value)}
+                          placeholder="LE GRAND JOURNAL / REPORTAGE"
+                        />
+                      </Field>
+                      <Field label="Durée (ex: EN DIRECT ou 24:15)">
+                        <input
+                          className="field"
+                          value={String(form.duration ?? "")}
+                          onChange={(e) => set("duration", e.target.value)}
+                          placeholder="EN DIRECT ou 12:30"
+                        />
+                      </Field>
+                    </div>
+
+                    <div className="form-2col">
+                      <Field label="Présentateur / Source">
+                        <input
+                          className="field"
+                          value={String(form.presenter ?? "")}
+                          onChange={(e) => set("presenter", e.target.value)}
+                          placeholder="Rédaction ZEINI CANAL INFO"
+                        />
+                      </Field>
+                      <Field label="Rubrique">
+                        <select
+                          className="field"
+                          value={String(form.rubric ?? "Sahara & Sahel")}
+                          onChange={(e) => set("rubric", e.target.value)}
+                        >
+                          {RUBRICS.map((r) => (
+                            <option key={r} value={r}>
+                              {r}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                    </div>
+
+                    <Field label="Image miniature / couverture (toutes dimensions — automatique pour YouTube)">
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                        <input
+                          className="field"
+                          style={{ flex: 1, minWidth: 220, marginBottom: 0 }}
+                          value={String(form.thumbnail ?? "")}
+                          onChange={(e) => set("thumbnail", e.target.value)}
+                          placeholder="https://… ou cliquez sur Importer une image"
+                        />
+                        <button
+                          type="button"
+                          className="btn-light"
+                          style={{ padding: "8px 14px", fontSize: 12 }}
+                          disabled={thumbPct !== null}
+                          onClick={() => videoThumbRef.current?.click()}
+                        >
+                          {thumbPct !== null ? `Image (${thumbPct}%)…` : "🖼️ Importer une image"}
+                        </button>
+                      </div>
+                    </Field>
+
+                    <Field label="Résumé / Présentation de la vidéo">
+                      <textarea
+                        className="field"
+                        rows={3}
+                        value={String(form.summary ?? "")}
+                        onChange={(e) => set("summary", e.target.value)}
+                      />
+                    </Field>
+
+                    <Field label="Points clés affichés sous le lecteur (un par ligne)">
+                      <textarea
+                        className="field"
+                        rows={3}
+                        value={
+                          Array.isArray(form.keyPoints)
+                            ? (form.keyPoints as string[]).join("\n")
+                            : String(form.keyPoints ?? "")
+                        }
+                        onChange={(e) => set("keyPoints", e.target.value)}
+                      />
+                    </Field>
+
+                    <label
+                      style={{
+                        display: "flex",
+                        gap: 8,
+                        alignItems: "center",
+                        fontSize: 13,
+                        fontWeight: 800,
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean(form.isLive)}
+                        onChange={(e) => set("isLive", e.target.checked)}
+                      />
+                      🔴 Afficher comme Diffusion EN DIRECT (en tête du lecteur principal)
+                    </label>
+                  </>
+                )}
+
+                {tab === "audios" && (
+                  <>
+                    <input
+                      ref={audioFileRef}
+                      type="file"
+                      accept="audio/*,video/mp4,.mp3,.mp4,.m4a,.m4b,.wav,.wave,.ogg,.oga,.opus,.aac,.flac,.webm,.amr,.3gp,.aif,.aiff,.wma"
+                      style={{ display: "none" }}
+                      onChange={(e) => void handleStandaloneAudioUpload(e.target.files?.[0])}
+                    />
+                    <input
+                      ref={audioCoverRef}
+                      type="file"
+                      accept="image/*,.jpg,.jpeg,.png,.webp,.avif,.gif,.svg,.bmp"
+                      style={{ display: "none" }}
+                      onChange={(e) => void handleAudioCoverUpload(e.target.files?.[0])}
+                    />
+
+                    <Field label="Titre du bulletin audio / podcast / émission radio *">
+                      <input
+                        className="field"
+                        value={String(form.title ?? "")}
+                        onChange={(e) => set("title", e.target.value)}
+                        placeholder="Ex : Journal parlé du soir — Édition bilingue"
+                      />
+                    </Field>
+
+                    <div
+                      style={{
+                        padding: 14,
+                        borderRadius: 12,
+                        background: "#F5F3FF",
+                        border: "1px solid #DDD6FE",
+                        display: "grid",
+                        gap: 10,
+                      }}
+                    >
+                      <Field label="Fichier ou lien Audio (MP3, MP4/M4A, WAV/WAVE, OGG, AAC, FLAC…) *">
+                        <input
+                          className="field"
+                          style={{ background: "#FFFFFF", marginBottom: 0 }}
+                          value={String(form.audioUrl ?? "")}
+                          onChange={(e) => set("audioUrl", e.target.value)}
+                          placeholder="Importez un fichier audio ci-dessous ou collez un lien…"
+                        />
+                      </Field>
+                      <div>
+                        <button
+                          type="button"
+                          className="btn-navy"
+                          style={{ padding: "8px 14px", fontSize: 12 }}
+                          disabled={uploadPct !== null}
+                          onClick={() => audioFileRef.current?.click()}
+                        >
+                          {uploadPct !== null
+                            ? `Téléversement audio (${uploadPct}%)…`
+                            : "🎵 Importer un fichier Audio (MP3, MP4, WAV, WAVE, OGG, AAC, FLAC…)"}
+                        </button>
+                      </div>
+
+                      {Boolean(form.audioUrl) && (
+                        <AudioEmbedPlayer
+                          url={String(form.audioUrl)}
+                          title={String(form.title ?? "Aperçu audio")}
+                          subtitle={String(form.speaker ?? "")}
+                        />
+                      )}
+                    </div>
+
+                    <div className="form-2col">
+                      <Field label="Intervenant / Journaliste">
+                        <input
+                          className="field"
+                          value={String(form.speaker ?? "")}
+                          onChange={(e) => set("speaker", e.target.value)}
+                          placeholder="Rédaction ZEINI CANAL INFO"
+                        />
+                      </Field>
+                      <Field label="Rubrique">
+                        <select
+                          className="field"
+                          value={String(form.rubric ?? "Sahara & Sahel")}
+                          onChange={(e) => set("rubric", e.target.value)}
+                        >
+                          {RUBRICS.map((r) => (
+                            <option key={r} value={r}>
+                              {r}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                    </div>
+
+                    <div className="form-2col">
+                      <Field label="Durée (automatique à l'import)">
+                        <input
+                          className="field"
+                          value={String(form.duration ?? "")}
+                          onChange={(e) => set("duration", e.target.value)}
+                          placeholder="08:45"
+                        />
+                      </Field>
+                      <Field label="Image / Pochette (optionnel — toutes dimensions)">
+                        <div style={{ display: "flex", gap: 6 }}>
+                          <input
+                            className="field"
+                            style={{ flex: 1, marginBottom: 0 }}
+                            value={String(form.coverImage ?? "")}
+                            onChange={(e) => set("coverImage", e.target.value)}
+                            placeholder="https://… ou importer"
+                          />
+                          <button
+                            type="button"
+                            className="btn-light"
+                            style={{ padding: "8px 11px", fontSize: 12 }}
+                            disabled={thumbPct !== null}
+                            onClick={() => audioCoverRef.current?.click()}
+                          >
+                            {thumbPct !== null ? `${thumbPct}%` : "🖼️"}
+                          </button>
+                        </div>
+                      </Field>
+                    </div>
+
+                    <Field label="Description / Résumé de l'audio">
+                      <textarea
+                        className="field"
+                        rows={2}
+                        value={String(form.description ?? "")}
+                        onChange={(e) => set("description", e.target.value)}
+                      />
+                    </Field>
+
+                    <label
+                      style={{
+                        display: "flex",
+                        gap: 8,
+                        alignItems: "center",
+                        fontSize: 13,
+                        fontWeight: 800,
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean(form.isRadioLive)}
+                        onChange={(e) => set("isRadioLive", e.target.checked)}
+                      />
+                      📻 Définir comme Flux Radio Principal (joué par le bouton « Radio » en haut du
+                      site)
+                    </label>
+                  </>
+                )}
+
                 {tab === "types" && (
                   <>
                     <Field label="Nom du type *">
@@ -684,95 +1356,6 @@ export default function AdminPanel({
                   </>
                 )}
 
-                {tab === "broadcasts" && (
-                  <>
-                    <Field label="Titre *">
-                      <input
-                        className="field"
-                        value={String(form.title ?? "")}
-                        onChange={(e) => set("title", e.target.value)}
-                      />
-                    </Field>
-                    <div className="form-2col">
-                      <Field label="Nom de l'émission">
-                        <input
-                          className="field"
-                          value={String(form.showName ?? "")}
-                          onChange={(e) => set("showName", e.target.value)}
-                        />
-                      </Field>
-                      <Field label="Durée">
-                        <input
-                          className="field"
-                          value={String(form.duration ?? "")}
-                          onChange={(e) => set("duration", e.target.value)}
-                          placeholder="52:18 ou EN DIRECT"
-                        />
-                      </Field>
-                    </div>
-                    <div className="form-2col">
-                      <Field label="Présentateur">
-                        <input
-                          className="field"
-                          value={String(form.presenter ?? "")}
-                          onChange={(e) => set("presenter", e.target.value)}
-                        />
-                      </Field>
-                      <Field label="Rubrique">
-                        <select
-                          className="field"
-                          value={String(form.rubric ?? "Sahara & Sahel")}
-                          onChange={(e) => set("rubric", e.target.value)}
-                        >
-                          {RUBRICS.map((r) => (
-                            <option key={r} value={r}>
-                              {r}
-                            </option>
-                          ))}
-                        </select>
-                      </Field>
-                    </div>
-                    <Field label="URL de la miniature">
-                      <input
-                        className="field"
-                        value={String(form.thumbnail ?? "")}
-                        onChange={(e) => set("thumbnail", e.target.value)}
-                        placeholder="https://…"
-                      />
-                    </Field>
-                    <Field label="Résumé">
-                      <textarea
-                        className="field"
-                        rows={3}
-                        value={String(form.summary ?? "")}
-                        onChange={(e) => set("summary", e.target.value)}
-                      />
-                    </Field>
-                    <Field label="Points clés (un par ligne)">
-                      <textarea
-                        className="field"
-                        rows={3}
-                        value={
-                          Array.isArray(form.keyPoints)
-                            ? (form.keyPoints as string[]).join("\n")
-                            : String(form.keyPoints ?? "")
-                        }
-                        onChange={(e) => set("keyPoints", e.target.value)}
-                      />
-                    </Field>
-                    <label
-                      style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, fontWeight: 700 }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={Boolean(form.isLive)}
-                        onChange={(e) => set("isLive", e.target.checked)}
-                      />
-                      Diffusion en direct
-                    </label>
-                  </>
-                )}
-
                 {tab === "ticker" && (
                   <>
                     <Field label="Badge (heure • rubrique)">
@@ -792,7 +1375,13 @@ export default function AdminPanel({
                       />
                     </Field>
                     <label
-                      style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, fontWeight: 700 }}
+                      style={{
+                        display: "flex",
+                        gap: 8,
+                        alignItems: "center",
+                        fontSize: 13,
+                        fontWeight: 700,
+                      }}
                     >
                       <input
                         type="checkbox"
@@ -832,8 +1421,13 @@ export default function AdminPanel({
                 )}
 
                 <div>
-                  <button type="button" className="btn-navy" onClick={() => void save()}>
-                    {editing ? "Enregistrer les modifications" : "Créer"}
+                  <button
+                    type="button"
+                    className="live-cta"
+                    disabled={uploadPct !== null || thumbPct !== null}
+                    onClick={() => void save()}
+                  >
+                    {editing ? "💾 Enregistrer les modifications" : "🚀 Publier sur le site"}
                   </button>
                 </div>
               </div>
@@ -871,10 +1465,12 @@ export default function AdminPanel({
                         {tab === "types"
                           ? `${String(row.slug)} • ${String(row.description ?? "")}`
                           : tab === "broadcasts"
-                            ? `${String(row.showName)} • ${String(row.duration)}`
-                            : tab === "ticker"
-                              ? `${String(row.badge)}${row.urgent ? " • URGENT" : ""}`
-                              : `${String(row.timeLabel)} • ${String(row.description ?? "")}`}
+                            ? `${String(row.showName)} • ${String(row.duration)}${row.videoUrl ? " • 🎬 Vidéo active" : ""}`
+                            : tab === "audios"
+                              ? `${String(row.speaker)} • ${String(row.duration || "Audio")}${row.isRadioLive ? " • 📻 Radio principale" : ""}`
+                              : tab === "ticker"
+                                ? `${String(row.badge)}${row.urgent ? " • URGENT" : ""}`
+                                : `${String(row.timeLabel)} • ${String(row.description ?? "")}`}
                       </div>
                     </div>
                     <div style={{ display: "flex", gap: 6 }}>
@@ -898,7 +1494,7 @@ export default function AdminPanel({
                   </div>
                 ))}
                 {rows.length === 0 && (
-                  <p style={{ fontSize: 13, color: "#64748B" }}>Aucun élément.</p>
+                  <p style={{ fontSize: 13, color: "#64748B" }}>Aucun élément publié.</p>
                 )}
               </div>
             </div>
@@ -912,7 +1508,7 @@ export default function AdminPanel({
             <h3 style={{ fontSize: 16, fontWeight: 800 }}>👑 Ajouter un administrateur</h3>
             <p style={{ fontSize: 13, color: "#475569", marginTop: 6 }}>
               Seul le propriétaire peut créer des comptes administrateurs. La personne pourra
-              ensuite se connecter avec son e-mail et son mot de passe pour publier des articles.
+              ensuite se connecter avec son e-mail et son mot de passe.
             </p>
             <div style={{ display: "grid", gap: 10, marginTop: 14 }}>
               <Field label="Adresse e-mail *">
