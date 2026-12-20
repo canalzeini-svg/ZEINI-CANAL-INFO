@@ -2,7 +2,7 @@ import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypt
 import { cookies } from "next/headers";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { admins } from "@/db/schema";
+import { admins, siteSettings } from "@/db/schema";
 import { ensureSeeded } from "@/lib/data";
 import { OWNER_ADMIN } from "@/lib/seed-data";
 
@@ -43,7 +43,7 @@ function configuredOwnerEnvPassword(): string {
   return (process.env.ADMIN_PASSWORD || "").trim();
 }
 
-function sessionToken(admin: { id: number; passwordHash: string }) {
+export function computeSessionToken(admin: { id: number; passwordHash: string }) {
   return createHash("sha256")
     .update(`${admin.id}::${admin.passwordHash}::zeini-canal-info`)
     .digest("hex");
@@ -54,6 +54,19 @@ function envOwnerSessionSecret(): string {
   return envPass
     ? createHash("sha256").update(`env-owner::${envPass}`).digest("hex")
     : OWNER_ADMIN.passwordHash;
+}
+
+async function isOwnerPasswordCustomizedInD1(): Promise<boolean> {
+  try {
+    const rows = await db
+      .select()
+      .from(siteSettings)
+      .where(eq(siteSettings.key, "owner_password_customized"))
+      .limit(1);
+    return rows[0]?.value === "1";
+  } catch {
+    return false;
+  }
 }
 
 async function findAdminRow(id: number) {
@@ -69,44 +82,71 @@ export async function loginAdmin(email: string, password: string): Promise<Admin
   const ownerEmail = configuredOwnerEmail();
   const envPassword = configuredOwnerEnvPassword();
 
-  // 1. Si ADMIN_PASSWORD est défini dans les variables d'environnement (Vercel),
-  // ce vrai code secret devient prioritaire pour le compte propriétaire.
-  if (normalized === ownerEmail && envPassword) {
-    if (!safeCompareText(password, envPassword)) {
-      return null;
-    }
-    const token = sessionToken({ id: 0, passwordHash: envOwnerSessionSecret() });
-    const store = await cookies();
-    store.set(ADMIN_COOKIE, `0.${token}`, {
-      httpOnly: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 12,
-    });
-    return { id: 0, email: ownerEmail, role: "owner" };
-  }
-
-  // 2. Connexion via la table `admins` dans Cloudflare D1 (propriétaire + admins ajoutés)
   try {
     await ensureSeeded();
     const rows = await db.select().from(admins).where(eq(admins.email, normalized)).limit(1);
     const admin = rows[0];
-    if (!admin || !verifyPassword(password, admin.passwordHash)) return null;
-    const store = await cookies();
-    store.set(ADMIN_COOKIE, `${admin.id}.${sessionToken(admin)}`, {
-      httpOnly: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 12,
-    });
-    return { id: admin.id, email: admin.email, role: admin.role };
+
+    // 1. Vérifier d'abord le mot de passe stocké dans la table `admins` de Cloudflare D1
+    // (permet au nouveau mot de passe choisi dans /admin de fonctionner immédiatement)
+    if (admin && verifyPassword(password, admin.passwordHash)) {
+      // Si ADMIN_PASSWORD est défini dans Vercel ET que le propriétaire n'a pas personnalisé son mot de passe dans D1,
+      // exiger ADMIN_PASSWORD
+      if (
+        normalized === ownerEmail &&
+        envPassword &&
+        !(await isOwnerPasswordCustomizedInD1()) &&
+        !safeCompareText(password, envPassword)
+      ) {
+        return null;
+      }
+      const store = await cookies();
+      store.set(ADMIN_COOKIE, `${admin.id}.${computeSessionToken(admin)}`, {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 60 * 12,
+      });
+      return { id: admin.id, email: admin.email, role: admin.role };
+    }
+
+    // 2. Si ADMIN_PASSWORD est défini dans Vercel (et pas encore remplacé dans D1), l'accepter
+    if (
+      normalized === ownerEmail &&
+      envPassword &&
+      !(await isOwnerPasswordCustomizedInD1()) &&
+      safeCompareText(password, envPassword)
+    ) {
+      const token = computeSessionToken({ id: 0, passwordHash: envOwnerSessionSecret() });
+      const store = await cookies();
+      store.set(ADMIN_COOKIE, `0.${token}`, {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 60 * 12,
+      });
+      return { id: 0, email: ownerEmail, role: "owner" };
+    }
+
+    return null;
   } catch {
     // 3. Secours propriétaire si Cloudflare D1 est momentanément injoignable
+    if (normalized === ownerEmail && envPassword && safeCompareText(password, envPassword)) {
+      const token = computeSessionToken({ id: 0, passwordHash: envOwnerSessionSecret() });
+      const store = await cookies();
+      store.set(ADMIN_COOKIE, `0.${token}`, {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 60 * 12,
+      });
+      return { id: 0, email: ownerEmail, role: "owner" };
+    }
     if (
       normalized === OWNER_ADMIN.email.toLowerCase() &&
       verifyPassword(password, OWNER_ADMIN.passwordHash)
     ) {
-      const fallbackToken = sessionToken({ id: 0, passwordHash: OWNER_ADMIN.passwordHash });
+      const fallbackToken = computeSessionToken({ id: 0, passwordHash: OWNER_ADMIN.passwordHash });
       const store = await cookies();
       store.set(ADMIN_COOKIE, `0.${fallbackToken}`, {
         httpOnly: true,
@@ -130,7 +170,8 @@ export async function currentAdmin(): Promise<AdminUser | null> {
   if (!Number.isInteger(id) || id < 0) return null;
 
   if (id === 0) {
-    const expected = sessionToken({ id: 0, passwordHash: envOwnerSessionSecret() });
+    if (await isOwnerPasswordCustomizedInD1()) return null;
+    const expected = computeSessionToken({ id: 0, passwordHash: envOwnerSessionSecret() });
     if (safeCompareText(token, expected)) {
       return { id: 0, email: configuredOwnerEmail(), role: "owner" };
     }
@@ -140,11 +181,7 @@ export async function currentAdmin(): Promise<AdminUser | null> {
   try {
     const admin = await findAdminRow(id);
     if (!admin) return null;
-    // Si ADMIN_PASSWORD est configuré dans l'environnement pour le propriétaire, exiger la session id=0
-    if (admin.email.toLowerCase() === configuredOwnerEmail() && configuredOwnerEnvPassword()) {
-      return null;
-    }
-    if (!safeCompareText(sessionToken(admin), token)) return null;
+    if (!safeCompareText(computeSessionToken(admin), token)) return null;
     return { id: admin.id, email: admin.email, role: admin.role };
   } catch {
     return null;

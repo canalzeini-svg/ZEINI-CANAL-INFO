@@ -1,12 +1,18 @@
 "use client";
 
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 const DEVICE_KEY_STORAGE = "zeini_device_key";
 const BOOKMARKS_STORAGE = "zeini_favs";
 const BOOKMARKS_EVENT = "zeini-bookmarks-change";
 
 type Props = { articleId: string; title: string; body: string };
+type CommentRow = {
+  id: number;
+  authorName: string;
+  content: string;
+  createdAt?: string | number;
+};
 
 function readBookmarks(): string[] {
   try {
@@ -35,6 +41,25 @@ export default function ArticleActions({ articleId, title, body }: Props) {
   );
   const [speaking, setSpeaking] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [comments, setComments] = useState<CommentRow[]>([]);
+  const [authorName, setAuthorName] = useState("");
+  const [commentText, setCommentText] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/comments?articleId=${encodeURIComponent(articleId)}`)
+      .then((r) => r.json())
+      .then((data: { comments?: CommentRow[] }) => {
+        if (!cancelled && Array.isArray(data.comments)) {
+          setComments(data.comments);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [articleId]);
 
   const toggleBookmark = useCallback(() => {
     const list = readBookmarks();
@@ -83,6 +108,34 @@ export default function ArticleActions({ articleId, title, body }: Props) {
     }
   }, [title]);
 
+  async function submitComment(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!commentText.trim()) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/comments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          articleId,
+          authorName: authorName.trim() || "Lecteur",
+          content: commentText.trim(),
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        comment?: CommentRow;
+      } | null;
+      if (res.ok && data?.ok && data.comment) {
+        setComments((prev) => [data.comment!, ...prev]);
+        setCommentText("");
+        setToast("Votre commentaire a été publié.");
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
     <>
       <div className="modal-actions">
@@ -96,6 +149,66 @@ export default function ArticleActions({ articleId, title, body }: Props) {
           🔗 Partager
         </button>
       </div>
+
+      {/* Espace commentaires des lecteurs */}
+      <section
+        style={{
+          marginTop: 28,
+          padding: 18,
+          borderRadius: 16,
+          background: "#FFFFFF",
+          border: "1px solid #E2E8F0",
+        }}
+      >
+        <h3 style={{ fontSize: 16, fontWeight: 800, color: "#062A4E", marginBottom: 10 }}>
+          💬 Commentaires des lecteurs ({comments.length})
+        </h3>
+        <form onSubmit={(e) => void submitComment(e)} style={{ display: "grid", gap: 8 }}>
+          <input
+            className="field"
+            style={{ marginBottom: 0 }}
+            value={authorName}
+            onChange={(e) => setAuthorName(e.target.value)}
+            placeholder="Votre nom ou pseudonyme"
+          />
+          <textarea
+            className="field"
+            style={{ marginBottom: 0 }}
+            rows={2}
+            required
+            value={commentText}
+            onChange={(e) => setCommentText(e.target.value)}
+            placeholder="Écrire un commentaire respectueux sur cet article…"
+          />
+          <div>
+            <button type="submit" className="btn-navy" style={{ padding: "9px 16px", fontSize: 12 }} disabled={submitting}>
+              {submitting ? "Publication…" : "Publier le commentaire"}
+            </button>
+          </div>
+        </form>
+
+        {comments.length > 0 && (
+          <div style={{ display: "grid", gap: 10, marginTop: 14 }}>
+            {comments.map((c) => (
+              <div
+                key={c.id}
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: 12,
+                  background: "#F8FAFC",
+                  border: "1px solid #E2E8F0",
+                }}
+              >
+                <div style={{ fontSize: 12, fontWeight: 800, color: "#062A4E" }}>
+                  {c.authorName}
+                </div>
+                <p style={{ fontSize: 13, color: "#334155", marginTop: 3 }}>{c.content}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
       <div className={`toast${toast ? " show" : ""}`} role="status" aria-live="polite">
         {toast ? `✓ ${toast}` : ""}
       </div>

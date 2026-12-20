@@ -59,6 +59,8 @@ export default function ZeiniSite({
   listeners: initialListeners,
   subscriberCount: initialSubscribers,
   radioOnAir = true,
+  socialLinks = {},
+  radioConfig = {},
 }: SiteData) {
   const typeById = useMemo(() => {
     const map = new Map<number, ArticleTypeRow>();
@@ -92,6 +94,7 @@ export default function ZeiniSite({
     () => audios.find((a) => a.isRadioLive) ?? audios[0],
     [audios],
   );
+  const effectiveRadioStreamUrl = radioConfig.streamUrl?.trim() || liveRadioTrack?.audioUrl || "";
 
   const showToast = useCallback((text: string) => {
     setToast({ text, key: Date.now() });
@@ -239,7 +242,7 @@ export default function ZeiniSite({
   const toggleRadio = useCallback(async () => {
     const next = !radioOn;
     setRadioOn(next);
-    if (radioAudioRef.current && liveRadioTrack?.audioUrl) {
+    if (radioAudioRef.current && effectiveRadioStreamUrl) {
       if (next) {
         radioAudioRef.current.play().catch(() => playChime());
       } else {
@@ -260,7 +263,7 @@ export default function ZeiniSite({
       /* offline: keep local state */
     }
     showToast(next ? "Flux Radio ZEINI CANAL INFO activé." : "Flux Radio en pause.");
-  }, [liveRadioTrack, playChime, radioOn, showToast]);
+  }, [effectiveRadioStreamUrl, playChime, radioOn, showToast]);
 
   const toggleBookmark = useCallback(
     (id: string) => {
@@ -342,16 +345,28 @@ export default function ZeiniSite({
       event.preventDefault();
       const form = event.currentTarget;
       const data = new FormData(form);
+      const channel = String(data.get("channel") ?? "proposition");
       setTipState({ status: "sending" });
       try {
-        const response = await fetch("/api/tips", {
+        const endpoint = channel === "correspondance" ? "/api/correspondences" : "/api/tips";
+        const bodyPayload =
+          channel === "correspondance"
+            ? {
+                senderName: String(data.get("name") ?? ""),
+                senderEmail: String(data.get("contact") ?? ""),
+                subject: String(data.get("location") ?? "Correspondance rédaction"),
+                message: String(data.get("message") ?? ""),
+              }
+            : {
+                name: String(data.get("name") ?? ""),
+                location: String(data.get("location") ?? ""),
+                message: String(data.get("message") ?? ""),
+              };
+
+        const response = await fetch(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name: String(data.get("name") ?? ""),
-            location: String(data.get("location") ?? ""),
-            message: String(data.get("message") ?? ""),
-          }),
+          body: JSON.stringify(bodyPayload),
         });
         const payload = (await response.json()) as { ok?: boolean; message?: string; error?: string };
         if (!response.ok || !payload.ok) {
@@ -470,10 +485,10 @@ export default function ZeiniSite({
             </span>
           </div>
           <div className="top-actions">
-              {liveRadioTrack?.audioUrl ? (
+              {effectiveRadioStreamUrl ? (
                 <audio
                   ref={radioAudioRef}
-                  src={liveRadioTrack.audioUrl}
+                  src={effectiveRadioStreamUrl}
                   preload="none"
                   muted={muted}
                 />
@@ -1220,15 +1235,22 @@ export default function ZeiniSite({
               </p>
               <form onSubmit={(event) => void submitTip(event)}>
                 <div className="form-2col">
+                  <select className="field" name="channel" defaultValue="proposition">
+                    <option value="proposition">📩 Proposition privée / Témoignage citoyen</option>
+                    <option value="correspondance">✉️ Correspondance officielle à la rédaction</option>
+                  </select>
+                  <input className="field" name="contact" type="email" placeholder="Votre e-mail (optionnel)" />
+                </div>
+                <div className="form-2col">
                   <input className="field" name="name" type="text" placeholder="Votre nom ou pseudonyme" />
-                  <input className="field" name="location" type="text" placeholder="Ville / Région" />
+                  <input className="field" name="location" type="text" placeholder="Ville / Région ou Objet" />
                 </div>
                 <textarea
                   className="field"
                   name="message"
                   rows={3}
                   required
-                  placeholder="Décrivez votre information, initiative ou sujet de reportage…"
+                  placeholder="Décrivez votre information, proposition privée ou correspondance…"
                 />
                 <button
                   type="submit"
@@ -1318,6 +1340,41 @@ export default function ZeiniSite({
                 proximité, de débat citoyen et de valorisation culturelle. Fidèle à sa devise :{" "}
                 <em>« J’ai une nation qui m’attend »</em>.
               </p>
+              {Object.values(socialLinks).some(Boolean) && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
+                  {(
+                    [
+                      ["facebook", "Facebook"],
+                      ["youtube", "YouTube"],
+                      ["tiktok", "TikTok"],
+                      ["instagram", "Instagram"],
+                      ["x", "X"],
+                      ["telegram", "Telegram"],
+                      ["whatsapp", "WhatsApp"],
+                    ] as const
+                  ).map(([key, label]) =>
+                    socialLinks[key] ? (
+                      <a
+                        key={key}
+                        href={socialLinks[key]}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{
+                          padding: "5px 10px",
+                          borderRadius: 8,
+                          background: "rgba(255,255,255,0.1)",
+                          color: "#7DD3FC",
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          textDecoration: "none",
+                        }}
+                      >
+                        {label} ↗
+                      </a>
+                    ) : null,
+                  )}
+                </div>
+              )}
             </div>
             <div>
               <h4 style={{ fontSize: 11, fontWeight: 800, color: "#029BE0", textTransform: "uppercase", letterSpacing: "0.08em" }}>

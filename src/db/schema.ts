@@ -81,6 +81,7 @@ export const articles = sqliteTable("articles", {
   audioTitle: text("audio_title").notNull().default(""),
   content: text("content", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
   tags: text("tags", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
+  status: text("status").notNull().default("published"), // "published" | "pending" | "archived"
   typeId: integer("type_id"),
   views: integer("views").notNull().default(0),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull().default(nowDefault),
@@ -153,6 +154,37 @@ export const tips = sqliteTable("tips", {
   location: text("location").notNull().default(""),
   message: text("message").notNull(),
   status: text("status").notNull().default("nouveau"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull().default(nowDefault),
+});
+
+/** Correspondance officielle adressée à la rédaction / direction. */
+export const correspondences = sqliteTable("correspondences", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  senderName: text("sender_name").notNull().default(""),
+  senderEmail: text("sender_email").notNull().default(""),
+  subject: text("subject").notNull().default(""),
+  message: text("message").notNull(),
+  status: text("status").notNull().default("non_lu"), // "non_lu" | "lu" | "traite"
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull().default(nowDefault),
+});
+
+/** Commentaires des lecteurs sur les articles. */
+export const comments = sqliteTable("comments", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  articleId: text("article_id").notNull(),
+  authorName: text("author_name").notNull(),
+  content: text("content").notNull(),
+  status: text("status").notNull().default("approved"), // "approved" | "pending" | "hidden"
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull().default(nowDefault),
+});
+
+/** Historique des notifications push & alertes envoyées par la rédaction. */
+export const pushNotifications = sqliteTable("push_notifications", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  targetUrl: text("target_url").notNull().default("/"),
+  urgent: integer("urgent", { mode: "boolean" }).notNull().default(false),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull().default(nowDefault),
 });
 

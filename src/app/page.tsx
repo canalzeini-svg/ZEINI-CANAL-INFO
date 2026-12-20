@@ -18,6 +18,8 @@ export default async function HomePage() {
       subscriberCount={data.subscriberCount}
       radioOnAir={data.onAir}
       demoReset={data.demoReset}
+      socialLinks={data.socialLinks}
+      radioConfig={data.radioConfig}
     />
   );
 }

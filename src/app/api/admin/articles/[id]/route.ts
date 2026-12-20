@@ -6,6 +6,7 @@ import { requireAdmin } from "@/lib/admin-auth";
 import {
   computeReadTime,
   isValidArticleImage,
+  normalizeArticleStatus,
   normalizeImageFit,
   normalizeParagraphs,
   normalizeTags,
@@ -70,6 +71,9 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
   if (body?.imageFit !== undefined) {
     patch.imageFit = normalizeImageFit(body.imageFit);
+  }
+  if (body?.status !== undefined) {
+    patch.status = normalizeArticleStatus(body.status);
   }
 
   if ("title" in patch && !patch.title) {

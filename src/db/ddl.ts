@@ -13,7 +13,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   "CREATE UNIQUE INDEX IF NOT EXISTS `admins_email_unique` ON `admins` (`email`)",
   "CREATE TABLE IF NOT EXISTS `article_types` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `name` text NOT NULL, `slug` text NOT NULL, `description` text DEFAULT '' NOT NULL, `icon` text DEFAULT '📰' NOT NULL, `color` text DEFAULT '#077EC0' NOT NULL, `sort_order` integer DEFAULT 0 NOT NULL, `created_at` integer DEFAULT (unixepoch()) NOT NULL)",
   "CREATE UNIQUE INDEX IF NOT EXISTS `article_types_slug_unique` ON `article_types` (`slug`)",
-  "CREATE TABLE IF NOT EXISTS `articles` (`id` text PRIMARY KEY NOT NULL, `title` text NOT NULL, `subtitle` text NOT NULL, `rubric` text NOT NULL, `author` text NOT NULL, `location` text NOT NULL, `published_at` text NOT NULL, `published_order` integer DEFAULT 0 NOT NULL, `read_time` text NOT NULL, `featured` integer DEFAULT false NOT NULL, `image` text NOT NULL, `image_caption` text DEFAULT '' NOT NULL, `image_fit` text DEFAULT 'cover' NOT NULL, `video_url` text DEFAULT '' NOT NULL, `video_title` text DEFAULT '' NOT NULL, `audio_url` text DEFAULT '' NOT NULL, `audio_title` text DEFAULT '' NOT NULL, `content` text DEFAULT '[]' NOT NULL, `tags` text DEFAULT '[]' NOT NULL, `type_id` integer, `views` integer DEFAULT 0 NOT NULL, `created_at` integer DEFAULT (unixepoch()) NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS `articles` (`id` text PRIMARY KEY NOT NULL, `title` text NOT NULL, `subtitle` text NOT NULL, `rubric` text NOT NULL, `author` text NOT NULL, `location` text NOT NULL, `published_at` text NOT NULL, `published_order` integer DEFAULT 0 NOT NULL, `read_time` text NOT NULL, `featured` integer DEFAULT false NOT NULL, `image` text NOT NULL, `image_caption` text DEFAULT '' NOT NULL, `image_fit` text DEFAULT 'cover' NOT NULL, `video_url` text DEFAULT '' NOT NULL, `video_title` text DEFAULT '' NOT NULL, `audio_url` text DEFAULT '' NOT NULL, `audio_title` text DEFAULT '' NOT NULL, `content` text DEFAULT '[]' NOT NULL, `tags` text DEFAULT '[]' NOT NULL, `status` text DEFAULT 'published' NOT NULL, `type_id` integer, `views` integer DEFAULT 0 NOT NULL, `created_at` integer DEFAULT (unixepoch()) NOT NULL)",
   "CREATE TABLE IF NOT EXISTS `bookmarks` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `device_key` text NOT NULL, `article_id` text NOT NULL, `created_at` integer DEFAULT (unixepoch()) NOT NULL)",
   "CREATE UNIQUE INDEX IF NOT EXISTS `bookmarks_device_article_unique` ON `bookmarks` (`device_key`, `article_id`)",
   "CREATE TABLE IF NOT EXISTS `broadcasts` (`id` text PRIMARY KEY NOT NULL, `title` text NOT NULL, `show_name` text NOT NULL, `duration` text NOT NULL, `published_at` text NOT NULL, `is_live` integer DEFAULT false NOT NULL, `viewers` text DEFAULT '' NOT NULL, `presenter` text NOT NULL, `rubric` text NOT NULL, `thumbnail` text NOT NULL, `video_url` text DEFAULT '' NOT NULL, `audio_url` text DEFAULT '' NOT NULL, `summary` text NOT NULL, `key_points` text DEFAULT '[]' NOT NULL, `sort_order` integer DEFAULT 0 NOT NULL)",
@@ -24,6 +24,9 @@ export const SCHEMA_STATEMENTS: string[] = [
   "CREATE UNIQUE INDEX IF NOT EXISTS `subscribers_email_unique` ON `subscribers` (`email`)",
   "CREATE TABLE IF NOT EXISTS `ticker_items` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `badge` text NOT NULL, `urgent` integer DEFAULT false NOT NULL, `text` text NOT NULL, `sort_order` integer DEFAULT 0 NOT NULL)",
   "CREATE TABLE IF NOT EXISTS `tips` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `name` text DEFAULT '' NOT NULL, `location` text DEFAULT '' NOT NULL, `message` text NOT NULL, `status` text DEFAULT 'nouveau' NOT NULL, `created_at` integer DEFAULT (unixepoch()) NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS `correspondences` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `sender_name` text DEFAULT '' NOT NULL, `sender_email` text DEFAULT '' NOT NULL, `subject` text DEFAULT '' NOT NULL, `message` text NOT NULL, `status` text DEFAULT 'non_lu' NOT NULL, `created_at` integer DEFAULT (unixepoch()) NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS `comments` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `article_id` text NOT NULL, `author_name` text NOT NULL, `content` text NOT NULL, `status` text DEFAULT 'approved' NOT NULL, `created_at` integer DEFAULT (unixepoch()) NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS `push_notifications` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `title` text NOT NULL, `body` text NOT NULL, `target_url` text DEFAULT '/' NOT NULL, `urgent` integer DEFAULT false NOT NULL, `created_at` integer DEFAULT (unixepoch()) NOT NULL)",
 ];
 
 const EXTRA_COLUMNS: { table: string; definition: string }[] = [
@@ -33,6 +36,7 @@ const EXTRA_COLUMNS: { table: string; definition: string }[] = [
   { table: "articles", definition: "`video_title` text DEFAULT '' NOT NULL" },
   { table: "articles", definition: "`audio_url` text DEFAULT '' NOT NULL" },
   { table: "articles", definition: "`audio_title` text DEFAULT '' NOT NULL" },
+  { table: "articles", definition: "`status` text DEFAULT 'published' NOT NULL" },
   { table: "broadcasts", definition: "`video_url` text DEFAULT '' NOT NULL" },
   { table: "broadcasts", definition: "`audio_url` text DEFAULT '' NOT NULL" },
 ];

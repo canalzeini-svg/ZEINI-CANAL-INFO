@@ -9,9 +9,12 @@ import {
   audios,
   bookmarks,
   broadcasts,
+  comments,
+  correspondences,
   images,
   mediaChunks,
   mediaFiles,
+  pushNotifications,
   radioState,
   scheduleItems,
   siteSettings,
@@ -28,7 +31,7 @@ import {
   SCHEDULE,
   TICKER,
 } from "@/lib/seed-data";
-import type { ArticleRow, SiteData } from "@/lib/site-types";
+import type { ArticleRow, RadioConfig, SiteData, SocialLinks } from "@/lib/site-types";
 
 /** Source des données affichées : la base D1, ou le contenu intégré en secours. */
 export type DataSource = "d1" | "seed";
@@ -156,6 +159,9 @@ export async function resetDemoData(options: { clearSubscribers?: boolean } = {}
   await db.delete(tickerItems);
   await db.delete(scheduleItems);
   await db.delete(tips);
+  await db.delete(correspondences);
+  await db.delete(comments);
+  await db.delete(pushNotifications);
   await db.delete(images);
   await db.delete(mediaChunks);
   await db.delete(mediaFiles);
@@ -166,7 +172,9 @@ export async function resetDemoData(options: { clearSubscribers?: boolean } = {}
 
   // S'assurer que les types de classement restent disponibles pour les vraies publications
   if ((await countTable(articleTypes)) === 0) {
-    await db.insert(articleTypes).values(ARTICLE_TYPES).onConflictDoNothing();
+    for (const typeItem of ARTICLE_TYPES) {
+      await db.insert(articleTypes).values(typeItem).onConflictDoNothing();
+    }
   }
 
   seedPromise = null;
@@ -207,7 +215,7 @@ export async function getSiteData(): Promise<SiteDataPayload> {
   try {
     await ensureSeeded();
     const [
-      articleRows,
+      allArticleRows,
       broadcastRows,
       audioRows,
       tickerRows,
@@ -215,7 +223,7 @@ export async function getSiteData(): Promise<SiteDataPayload> {
       typeRows,
       radioRows,
       subscriberCount,
-      demoWasReset,
+      settingsRows,
     ] = await Promise.all([
       db
         .select()
@@ -231,12 +239,33 @@ export async function getSiteData(): Promise<SiteDataPayload> {
       db.select().from(articleTypes).orderBy(asc(articleTypes.sortOrder)),
       db.select().from(radioState).limit(1),
       countSubscribers(),
-      isDemoReset(),
+      db.select().from(siteSettings),
     ]);
+
+    const settingsMap = new Map(settingsRows.map((s) => [s.key, s.value]));
+    const demoWasReset = settingsMap.get("demo_reset") === "1";
+    let socialLinks: SocialLinks = {};
+    let radioConfig: RadioConfig = {};
+    try {
+      const rawSocial = settingsMap.get("social_links");
+      if (rawSocial) socialLinks = JSON.parse(rawSocial) as SocialLinks;
+    } catch {
+      /* ignore */
+    }
+    try {
+      const rawRadio = settingsMap.get("radio_config");
+      if (rawRadio) radioConfig = JSON.parse(rawRadio) as RadioConfig;
+    } catch {
+      /* ignore */
+    }
+
+    const publishedArticles = allArticleRows.filter(
+      (a) => !a.status || a.status === "published",
+    );
 
     const radio = radioRows[0];
     return {
-      articles: articleRows,
+      articles: publishedArticles,
       broadcasts: broadcastRows,
       audios: audioRows,
       ticker: tickerRows,
@@ -246,6 +275,8 @@ export async function getSiteData(): Promise<SiteDataPayload> {
       onAir: radio?.isOnAir ?? true,
       subscriberCount,
       demoReset: demoWasReset,
+      socialLinks,
+      radioConfig,
       source: "d1",
     };
   } catch (error) {
@@ -258,7 +289,9 @@ export async function getArticle(id: string): Promise<ArticleRow | null> {
   try {
     await ensureSeeded();
     const rows = await db.select().from(articles).where(eq(articles.id, id)).limit(1);
-    return (rows[0] as ArticleRow | undefined) ?? null;
+    const row = rows[0] as ArticleRow | undefined;
+    if (!row || row.status === "pending") return null;
+    return row;
   } catch (error) {
     console.error("[zeini] lecture article en secours :", describeError(error));
     const found = ARTICLES.find((article) => article.id === id);

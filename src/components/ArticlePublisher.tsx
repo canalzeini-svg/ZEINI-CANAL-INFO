@@ -128,6 +128,11 @@ export default function ArticlePublisher({
     Array.isArray(initialArticle?.tags) ? initialArticle.tags.join(", ") : "",
   );
   const [featured, setFeatured] = useState<boolean>(initialArticle?.featured ?? true);
+  const [status, setStatus] = useState<"published" | "pending" | "archived">(
+    initialArticle?.status === "pending" || initialArticle?.status === "archived"
+      ? initialArticle.status
+      : "published",
+  );
   const [publishedOrder, setPublishedOrder] = useState<number>(
     initialArticle?.publishedOrder ?? 1,
   );
@@ -369,6 +374,7 @@ export default function ArticlePublisher({
         videoTitle: videoTitle.trim(),
         audioUrl: audioUrl.trim(),
         audioTitle: audioTitle.trim(),
+        status,
         content: paragraphs,
         tags,
       };
@@ -1252,16 +1258,19 @@ export default function ArticlePublisher({
               </label>
 
               <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155" }}>
-                Ordre de priorité (1 = en tête)
-                <input
+                Statut de publication
+                <select
                   className="field"
                   style={{ marginTop: 5, marginBottom: 0 }}
-                  type="number"
-                  min={0}
-                  max={999}
-                  value={publishedOrder}
-                  onChange={(event) => setPublishedOrder(Number(event.target.value))}
-                />
+                  value={status}
+                  onChange={(event) =>
+                    setStatus(event.target.value as "published" | "pending" | "archived")
+                  }
+                >
+                  <option value="published">🟢 Publié en ligne immédiatement</option>
+                  <option value="pending">🔴 Mettre dans « Articles à valider »</option>
+                  <option value="archived">🗄️ Enregistrer dans « Archives publiques »</option>
+                </select>
               </label>
             </div>
 

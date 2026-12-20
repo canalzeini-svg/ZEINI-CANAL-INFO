@@ -49,6 +49,12 @@ export function normalizeImageFit(raw: unknown): "cover" | "contain" | "natural"
   return "cover";
 }
 
+export function normalizeArticleStatus(raw: unknown): "published" | "pending" | "archived" {
+  const val = String(raw ?? "").trim();
+  if (val === "pending" || val === "archived") return val;
+  return "published";
+}
+
 export function computeReadTime(subtitle: string, paragraphs: string[]): string {
   const words = `${subtitle} ${paragraphs.join(" ")}`
     .trim()

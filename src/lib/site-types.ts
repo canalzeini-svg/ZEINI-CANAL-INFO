@@ -28,10 +28,29 @@ export type ArticleRow = {
   videoTitle?: string;
   audioUrl?: string;
   audioTitle?: string;
+  status?: string; // "published" | "pending" | "archived"
   content: string[];
   tags: string[];
   typeId: number | null;
   views: number;
+};
+
+export type SocialLinks = {
+  facebook?: string;
+  youtube?: string;
+  tiktok?: string;
+  instagram?: string;
+  x?: string;
+  telegram?: string;
+  whatsapp?: string;
+};
+
+export type RadioConfig = {
+  stationName?: string;
+  frequency?: string;
+  streamUrl?: string;
+  presenter?: string;
+  accessNote?: string;
 };
 
 export type BroadcastRow = {
@@ -91,6 +110,8 @@ export type SiteData = {
   radioOnAir?: boolean;
   onAir?: boolean;
   demoReset?: boolean;
+  socialLinks?: SocialLinks;
+  radioConfig?: RadioConfig;
 };
 
 export const RUBRICS = [

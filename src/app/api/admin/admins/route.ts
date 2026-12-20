@@ -1,10 +1,9 @@
-import { createHash } from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { asc, eq } from "drizzle-orm";
-import { db } from "@/db";
+import { d1Raw, db } from "@/db";
 import { admins } from "@/db/schema";
-import { ADMIN_COOKIE, hashPassword, requireOwner } from "@/lib/admin-auth";
+import { ADMIN_COOKIE, computeSessionToken, hashPassword, requireOwner } from "@/lib/admin-auth";
 import { describeError, ensureSeeded } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
@@ -95,11 +94,18 @@ export async function PATCH(request: Request) {
   }
 
   const newHash = hashPassword(newPassword);
-  const [updated] = await db
+  let [updated] = await db
     .update(admins)
     .set({ passwordHash: newHash })
     .where(eq(admins.email, targetEmail))
     .returning({ id: admins.id, email: admins.email, role: admins.role });
+
+  if (!updated && targetEmail === me.email.toLowerCase()) {
+    [updated] = await db
+      .insert(admins)
+      .values({ email: targetEmail, passwordHash: newHash, role: "owner" })
+      .returning({ id: admins.id, email: admins.email, role: admins.role });
+  }
 
   if (!updated) {
     return NextResponse.json(
@@ -108,10 +114,12 @@ export async function PATCH(request: Request) {
     );
   }
 
-  if (updated.email.toLowerCase() === me.email.toLowerCase() && !process.env.ADMIN_PASSWORD) {
-    const token = createHash("sha256")
-      .update(`${updated.id}::${newHash}::zeini-canal-info`)
-      .digest("hex");
+  // Mémoriser que le propriétaire a choisi son propre mot de passe dans D1 et maintenir sa session ouverte
+  if (updated.email.toLowerCase() === me.email.toLowerCase()) {
+    await d1Raw(
+      "INSERT INTO `site_settings` (`key`, `value`, `updated_at`) VALUES ('owner_password_customized', '1', unixepoch()) ON CONFLICT(`key`) DO UPDATE SET `value` = '1', `updated_at` = unixepoch()",
+    );
+    const token = computeSessionToken({ id: updated.id, passwordHash: newHash });
     const store = await cookies();
     store.set(ADMIN_COOKIE, `${updated.id}.${token}`, {
       httpOnly: true,
@@ -123,6 +131,6 @@ export async function PATCH(request: Request) {
 
   return NextResponse.json({
     ok: true,
-    message: `Mot de passe mis à jour dans Cloudflare D1 pour ${updated.email}.`,
+    message: `Votre nouveau mot de passe est enregistré et actif immédiatement pour ${updated.email} !`,
   });
 }
