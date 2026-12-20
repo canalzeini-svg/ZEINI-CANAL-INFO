@@ -29,10 +29,31 @@ export function verifyPassword(password: string, stored: string) {
   return candidate.length === expected.length && timingSafeEqual(candidate, expected);
 }
 
+function safeCompareText(a: string, b: string): boolean {
+  const ha = createHash("sha256").update(a).digest();
+  const hb = createHash("sha256").update(b).digest();
+  return timingSafeEqual(ha, hb);
+}
+
+function configuredOwnerEmail(): string {
+  return (process.env.ADMIN_OWNER_EMAIL || OWNER_ADMIN.email).trim().toLowerCase();
+}
+
+function configuredOwnerEnvPassword(): string {
+  return (process.env.ADMIN_PASSWORD || "").trim();
+}
+
 function sessionToken(admin: { id: number; passwordHash: string }) {
   return createHash("sha256")
     .update(`${admin.id}::${admin.passwordHash}::zeini-canal-info`)
     .digest("hex");
+}
+
+function envOwnerSessionSecret(): string {
+  const envPass = configuredOwnerEnvPassword();
+  return envPass
+    ? createHash("sha256").update(`env-owner::${envPass}`).digest("hex")
+    : OWNER_ADMIN.passwordHash;
 }
 
 async function findAdminRow(id: number) {
@@ -45,6 +66,27 @@ export async function loginAdmin(email: string, password: string): Promise<Admin
   const normalized = email.trim().toLowerCase();
   if (!normalized || !password) return null;
 
+  const ownerEmail = configuredOwnerEmail();
+  const envPassword = configuredOwnerEnvPassword();
+
+  // 1. Si ADMIN_PASSWORD est défini dans les variables d'environnement (Vercel),
+  // ce vrai code secret devient prioritaire pour le compte propriétaire.
+  if (normalized === ownerEmail && envPassword) {
+    if (!safeCompareText(password, envPassword)) {
+      return null;
+    }
+    const token = sessionToken({ id: 0, passwordHash: envOwnerSessionSecret() });
+    const store = await cookies();
+    store.set(ADMIN_COOKIE, `0.${token}`, {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 12,
+    });
+    return { id: 0, email: ownerEmail, role: "owner" };
+  }
+
+  // 2. Connexion via la table `admins` dans Cloudflare D1 (propriétaire + admins ajoutés)
   try {
     await ensureSeeded();
     const rows = await db.select().from(admins).where(eq(admins.email, normalized)).limit(1);
@@ -59,7 +101,7 @@ export async function loginAdmin(email: string, password: string): Promise<Admin
     });
     return { id: admin.id, email: admin.email, role: admin.role };
   } catch {
-    // Secours propriétaire : permet au propriétaire d'accéder à /admin même si D1 n'est pas encore reliée sur Vercel
+    // 3. Secours propriétaire si Cloudflare D1 est momentanément injoignable
     if (
       normalized === OWNER_ADMIN.email.toLowerCase() &&
       verifyPassword(password, OWNER_ADMIN.passwordHash)
@@ -87,11 +129,10 @@ export async function currentAdmin(): Promise<AdminUser | null> {
   const id = Number(idPart);
   if (!Number.isInteger(id) || id < 0) return null;
 
-  // Session propriétaire de secours (id === 0)
   if (id === 0) {
-    const expected = sessionToken({ id: 0, passwordHash: OWNER_ADMIN.passwordHash });
-    if (token === expected) {
-      return { id: 0, email: OWNER_ADMIN.email, role: "owner" };
+    const expected = sessionToken({ id: 0, passwordHash: envOwnerSessionSecret() });
+    if (safeCompareText(token, expected)) {
+      return { id: 0, email: configuredOwnerEmail(), role: "owner" };
     }
     return null;
   }
@@ -99,7 +140,11 @@ export async function currentAdmin(): Promise<AdminUser | null> {
   try {
     const admin = await findAdminRow(id);
     if (!admin) return null;
-    if (sessionToken(admin) !== token) return null;
+    // Si ADMIN_PASSWORD est configuré dans l'environnement pour le propriétaire, exiger la session id=0
+    if (admin.email.toLowerCase() === configuredOwnerEmail() && configuredOwnerEnvPassword()) {
+      return null;
+    }
+    if (!safeCompareText(sessionToken(admin), token)) return null;
     return { id: admin.id, email: admin.email, role: admin.role };
   } catch {
     return null;

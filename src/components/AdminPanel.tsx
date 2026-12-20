@@ -107,6 +107,7 @@ export default function AdminPanel({
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [clearSubsOnReset, setClearSubsOnReset] = useState(false);
   const [resetPending, setResetPending] = useState(false);
+  const [ownerNewPassword, setOwnerNewPassword] = useState("");
 
   const load = useCallback(async (nextTab: Tab) => {
     setLoading(true);
@@ -475,6 +476,21 @@ export default function AdminPanel({
       await load(tab);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Création impossible.");
+    }
+  }
+
+  async function changeOwnerPassword() {
+    setError(null);
+    setNotice(null);
+    try {
+      const payload = await api("/api/admin/admins", {
+        method: "PATCH",
+        body: JSON.stringify({ email: admin.email, newPassword: ownerNewPassword }),
+      });
+      setOwnerNewPassword("");
+      setNotice(String(payload.message ?? "Votre mot de passe propriétaire a été mis à jour."));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Modification impossible.");
     }
   }
 
@@ -1825,6 +1841,43 @@ export default function AdminPanel({
       {/* ONGLET ADMINISTRATEURS (PROPRIÉTAIRE UNIQUEMENT) */}
       {!loading && tab === "admins" && isOwner && (
         <div style={{ display: "grid", gap: 18 }}>
+          <div className="form-card" style={{ borderLeft: "4px solid #029BE0" }}>
+            <h3 style={{ fontSize: 16, fontWeight: 800 }}>
+              🔑 Mon code d&apos;accès Propriétaire ({admin.email})
+            </h3>
+            <p style={{ fontSize: 12.5, color: "#475569", marginTop: 6, lineHeight: 1.55 }}>
+              Vous pouvez modifier votre mot de passe propriétaire directement ci-dessous (chiffré
+              dans la table <code>admins</code> de Cloudflare D1), ou définir la variable secrète{" "}
+              <code>ADMIN_PASSWORD</code> dans <strong>Vercel → Settings → Environment Variables</strong>{" "}
+              qui prendra automatiquement la priorité.
+            </p>
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: 8,
+                alignItems: "center",
+                marginTop: 12,
+              }}
+            >
+              <input
+                className="field"
+                type="password"
+                style={{ flex: 1, minWidth: 220, marginBottom: 0 }}
+                value={ownerNewPassword}
+                onChange={(e) => setOwnerNewPassword(e.target.value)}
+                placeholder="Nouveau mot de passe propriétaire (8 caractères min.)"
+              />
+              <button
+                type="button"
+                className="live-cta"
+                onClick={() => void changeOwnerPassword()}
+              >
+                Enregistrer mon nouveau code
+              </button>
+            </div>
+          </div>
+
           <div className="form-card">
             <h3 style={{ fontSize: 16, fontWeight: 800 }}>👑 Ajouter un administrateur</h3>
             <p style={{ fontSize: 13, color: "#475569", marginTop: 6 }}>
