@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { d1Raw, db } from "@/db";
-import { mediaFiles } from "@/db/schema";
+import { images, mediaFiles } from "@/db/schema";
 import { requireAdmin } from "@/lib/admin-auth";
 import { describeError, ensureSchema } from "@/lib/data";
 import { inferMimeTypeFromName } from "@/lib/media-embed";
@@ -13,7 +13,7 @@ const MAX_BYTES_BY_KIND: Record<"image" | "audio" | "video", number> = {
   video: 50 * 1024 * 1024, // 50 Mo max pour fichiers vidéo directs
 };
 
-const MAX_CHUNK_B64_LENGTH = 700_000; // ~512 Ko binaire max par bloc
+const MAX_CHUNK_B64_LENGTH = 700_000;
 
 async function guard() {
   try {
@@ -40,6 +40,8 @@ export async function POST(request: Request) {
   }
 
   const fileName = String(body?.fileName ?? "").trim().slice(0, 220);
+  const title = String(body?.title ?? "").trim().slice(0, 200) || fileName.replace(/\.[^.]+$/, "");
+  const caption = String(body?.caption ?? "").trim().slice(0, 300);
   const mimeType = inferMimeTypeFromName(fileName, String(body?.mimeType ?? ""), rawKind);
   const byteSize = Number(body?.byteSize ?? 0);
   const chunkCount = Number(body?.chunkCount ?? 0);
@@ -67,6 +69,8 @@ export async function POST(request: Request) {
       : null;
 
   const id = `med-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const url = `/api/media/${id}`;
+
   await db.insert(mediaFiles).values({
     id,
     kind: rawKind,
@@ -79,10 +83,28 @@ export async function POST(request: Request) {
     durationSec,
   });
 
+  // Indexer aussi chaque image téléversée dans la table dédiée `images` de Cloudflare D1
+  if (rawKind === "image") {
+    await db
+      .insert(images)
+      .values({
+        id,
+        title,
+        caption,
+        fileName,
+        mimeType,
+        url,
+        width,
+        height,
+        byteSize,
+      })
+      .onConflictDoNothing();
+  }
+
   return NextResponse.json({
     ok: true,
     id,
-    url: `/api/media/${id}`,
+    url,
     mimeType,
   });
 }
@@ -99,7 +121,7 @@ export async function PUT(request: Request) {
   if (!/^med-[a-z0-9-]+$/i.test(mediaId)) {
     return NextResponse.json({ ok: false, error: "Identifiant média invalide." }, { status: 400 });
   }
-  if (!Number.isInteger(chunkIndex) || chunkIndex < 0 || chunkIndex > 160) {
+  if (!Number.isInteger(chunkIndex) || chunkIndex < 0 || chunkIndex > 300) {
     return NextResponse.json({ ok: false, error: "Index de bloc invalide." }, { status: 400 });
   }
   if (!dataB64 || dataB64.length > MAX_CHUNK_B64_LENGTH) {

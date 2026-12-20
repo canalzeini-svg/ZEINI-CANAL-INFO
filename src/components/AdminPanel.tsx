@@ -18,6 +18,7 @@ type Tab =
   | "overview"
   | "publier"
   | "articles"
+  | "images"
   | "broadcasts"
   | "audios"
   | "types"
@@ -33,6 +34,7 @@ const TABS: { key: Tab; label: string; icon: string }[] = [
   { key: "overview", label: "Aperçu & Réinitialisation", icon: "📊" },
   { key: "publier", label: "Publier un article", icon: "✍️" },
   { key: "articles", label: "Articles publiés", icon: "📰" },
+  { key: "images", label: "Images (Base D1)", icon: "🖼️" },
   { key: "broadcasts", label: "Publier Vidéo / Réseaux", icon: "🎬" },
   { key: "audios", label: "Publier Audio (MP3/WAV/MP4)", icon: "🎙️" },
   { key: "types", label: "Types d'articles", icon: "🏷️" },
@@ -99,6 +101,7 @@ export default function AdminPanel({
   const videoThumbRef = useRef<HTMLInputElement | null>(null);
   const audioFileRef = useRef<HTMLInputElement | null>(null);
   const audioCoverRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
 
   // État pour le bouton de réinitialisation des tests
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
@@ -122,8 +125,10 @@ export default function AdminPanel({
         const key =
           nextTab === "articles"
             ? "articles"
-            : nextTab === "types"
-              ? "types"
+            : nextTab === "images"
+              ? "images"
+              : nextTab === "types"
+                ? "types"
               : nextTab === "broadcasts"
                 ? "broadcasts"
                 : nextTab === "audios"
@@ -259,6 +264,71 @@ export default function AdminPanel({
     } finally {
       setThumbPct(null);
     }
+  }
+
+  async function handleGalleryImageUpload(file: File | null | undefined) {
+    if (!file) return;
+    setError(null);
+    setNotice(null);
+    setUploadPct(1);
+    try {
+      await uploadMediaFileToSite(file, "image", (pct) => setUploadPct(pct), {
+        title: String(form.title ?? ""),
+        caption: String(form.caption ?? ""),
+      });
+      setForm({});
+      setNotice("Image enregistrée dans la table `images` de la base Cloudflare D1.");
+      await load("images");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Échec de l'enregistrement de l'image.");
+    } finally {
+      setUploadPct(null);
+      if (galleryInputRef.current) galleryInputRef.current.value = "";
+    }
+  }
+
+  async function handleSaveExternalImage() {
+    setError(null);
+    try {
+      await api("/api/admin/images", {
+        method: "POST",
+        body: JSON.stringify({
+          url: String(form.url ?? ""),
+          title: String(form.title ?? ""),
+          caption: String(form.caption ?? ""),
+        }),
+      });
+      setForm({});
+      setNotice("Lien d'image enregistré dans la table `images` de la base D1.");
+      await load("images");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Enregistrement impossible.");
+    }
+  }
+
+  async function handleDeleteImage(row: AnyRow) {
+    if (!window.confirm("Supprimer cette image de la base de données ?")) return;
+    setError(null);
+    try {
+      await api("/api/admin/images", {
+        method: "DELETE",
+        body: JSON.stringify({ id: row.id }),
+      });
+      setNotice("Image supprimée de la base D1.");
+      await load("images");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Suppression impossible.");
+    }
+  }
+
+  function selectImageForArticle(row: AnyRow) {
+    setEditingArticle({
+      image: String(row.url ?? ""),
+      imageCaption: String(row.caption ?? ""),
+    });
+    setNotice(null);
+    setError(null);
+    switchTab("publier");
   }
 
   async function handlePasteBroadcastVideoUrl(val: string) {
@@ -602,6 +672,16 @@ export default function AdminPanel({
               >
                 🎙️ Nouvel Audio
               </button>
+              <button
+                type="button"
+                className="btn-light"
+                onClick={() => {
+                  startCreate();
+                  switchTab("images");
+                }}
+              >
+                🖼️ Banque d&apos;images D1
+              </button>
             </div>
           </div>
 
@@ -609,10 +689,10 @@ export default function AdminPanel({
             <div className="articles-grid">
               {[
                 ["📰", "Articles publiés", stats.articles ?? 0, "articles"],
+                ["🖼️", "Images (Base D1)", stats.images ?? 0, "images"],
                 ["🎬", "Vidéos & Réseaux", stats.broadcasts ?? 0, "broadcasts"],
                 ["🎙️", "Audios (MP3/WAV/MP4)", stats.audios ?? 0, "audios"],
                 ["🏷️", "Types d'articles", stats.types ?? 0, "types"],
-                ["⚡", "Fil continu", stats.ticker ?? 0, "ticker"],
                 ["📬", "Abonnés", stats.subscribers ?? 0, "subscribers"],
               ].map(([icon, label, value, targetTab]) => (
                 <button
@@ -958,6 +1038,213 @@ export default function AdminPanel({
               <p style={{ fontSize: 13, color: "#64748B" }}>
                 Aucun article publié. Cliquez sur « + Publier un nouvel article » pour commencer.
               </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ONGLET DÉDIÉ : BANQUE D'IMAGES DANS LA BASE CLOUDFLARE D1 */}
+      {!loading && tab === "images" && (
+        <div style={{ display: "grid", gap: 18 }}>
+          <div className="form-card">
+            <h3 style={{ fontSize: 18, fontWeight: 800, color: "#062A4E" }}>
+              🖼️ Banque d&apos;images dans la base de données Cloudflare D1
+            </h3>
+            <p style={{ fontSize: 12.5, color: "#475569", marginTop: 4, lineHeight: 1.55 }}>
+              Toutes les images importées ici (ou depuis la page de publication d&apos;articles)
+              sont enregistrées directement dans la table <code>images</code> (et les blocs binaires
+              dans <code>media_files</code> / <code>media_chunks</code>) de votre base Cloudflare
+              D1. Toutes les versions et dimensions d&apos;images sont prises en charge (JPG, PNG,
+              WEBP, AVIF, GIF, SVG, BMP…).
+            </p>
+
+            <input
+              ref={galleryInputRef}
+              type="file"
+              accept="image/*,.jpg,.jpeg,.jfif,.png,.webp,.avif,.gif,.svg,.bmp,.ico,.tif,.tiff,.heic,.heif"
+              style={{ display: "none" }}
+              onChange={(e) => void handleGalleryImageUpload(e.target.files?.[0])}
+            />
+
+            <div className="form-2col" style={{ marginTop: 14 }}>
+              <Field label="Titre de l'image (optionnel)">
+                <input
+                  className="field"
+                  value={String(form.title ?? "")}
+                  onChange={(e) => set("title", e.target.value)}
+                  placeholder="Ex : Photo reportage Tamanrasset"
+                />
+              </Field>
+              <Field label="Légende / Crédit photo (optionnel)">
+                <input
+                  className="field"
+                  value={String(form.caption ?? "")}
+                  onChange={(e) => set("caption", e.target.value)}
+                  placeholder="Ex : Rédaction ZEINI CANAL INFO"
+                />
+              </Field>
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                gap: 10,
+                marginTop: 6,
+              }}
+            >
+              <button
+                type="button"
+                className="live-cta"
+                disabled={uploadPct !== null}
+                onClick={() => galleryInputRef.current?.click()}
+              >
+                {uploadPct !== null
+                  ? `Enregistrement dans D1 (${uploadPct}%)…`
+                  : "📁 Importer une image dans la base de données D1 (toutes dimensions)"}
+              </button>
+            </div>
+
+            <div
+              style={{
+                marginTop: 16,
+                paddingTop: 14,
+                borderTop: "1px solid #E2E8F0",
+                display: "flex",
+                flexWrap: "wrap",
+                gap: 8,
+                alignItems: "center",
+              }}
+            >
+              <input
+                className="field"
+                style={{ flex: 1, minWidth: 240, marginBottom: 0 }}
+                value={String(form.url ?? "")}
+                onChange={(e) => set("url", e.target.value)}
+                placeholder="Ou enregistrer un lien d'image externe (https://…)"
+              />
+              <button
+                type="button"
+                className="btn-navy"
+                onClick={() => void handleSaveExternalImage()}
+              >
+                + Enregistrer ce lien dans D1
+              </button>
+            </div>
+          </div>
+
+          <div className="form-card">
+            <h3 style={{ fontSize: 16, fontWeight: 800, color: "#062A4E", marginBottom: 12 }}>
+              Images enregistrées dans la table <code>images</code> ({rows.length})
+            </h3>
+
+            {rows.length === 0 ? (
+              <p style={{ fontSize: 13, color: "#64748B" }}>
+                Aucune image enregistrée pour le moment. Importez votre première photo ci-dessus !
+              </p>
+            ) : (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))",
+                  gap: 14,
+                }}
+              >
+                {rows.map((row) => {
+                  const dims =
+                    row.width && row.height ? `${Number(row.width)}×${Number(row.height)} px` : null;
+                  const kb = Number(row.byteSize ?? 0) > 0 ? `${Math.max(1, Math.round(Number(row.byteSize) / 1024))} Ko` : null;
+                  return (
+                    <div
+                      key={String(row.id)}
+                      style={{
+                        border: "1px solid #E2E8F0",
+                        borderRadius: 14,
+                        overflow: "hidden",
+                        background: "#F8FAFC",
+                        display: "flex",
+                        flexDirection: "column",
+                        justifyContent: "space-between",
+                      }}
+                    >
+                      <div>
+                        <div
+                          style={{
+                            aspectRatio: "16 / 10",
+                            background: "#0F172A",
+                            overflow: "hidden",
+                          }}
+                        >
+                          <img
+                            src={String(row.url ?? "")}
+                            alt={String(row.title ?? "")}
+                            style={{ width: "100%", height: "100%", objectFit: "contain" }}
+                          />
+                        </div>
+                        <div style={{ padding: 12 }}>
+                          <div style={{ fontSize: 13.5, fontWeight: 800, color: "#062A4E" }}>
+                            {String(row.title || row.fileName || row.id)}
+                          </div>
+                          {Boolean(row.caption) && (
+                            <div style={{ fontSize: 11.5, color: "#475569", marginTop: 2 }}>
+                              {String(row.caption)}
+                            </div>
+                          )}
+                          <div style={{ fontSize: 11, color: "#64748B", marginTop: 5 }}>
+                            {[String(row.mimeType ?? ""), dims, kb].filter(Boolean).join(" • ")}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div
+                        style={{
+                          padding: "10px 12px",
+                          borderTop: "1px solid #E2E8F0",
+                          background: "#FFFFFF",
+                          display: "flex",
+                          flexWrap: "wrap",
+                          gap: 6,
+                        }}
+                      >
+                        <button
+                          type="button"
+                          className="btn-navy"
+                          style={{ padding: "6px 10px", fontSize: 11, flex: 1 }}
+                          onClick={() => selectImageForArticle(row)}
+                        >
+                          ✍️ Utiliser dans un article
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-light"
+                          style={{ padding: "6px 10px", fontSize: 11 }}
+                          onClick={() => {
+                            const fullUrl =
+                              typeof window !== "undefined" && String(row.url).startsWith("/")
+                                ? `${window.location.origin}${String(row.url)}`
+                                : String(row.url);
+                            if (typeof navigator !== "undefined" && navigator.clipboard) {
+                              void navigator.clipboard.writeText(fullUrl);
+                              setNotice("Lien de l'image copié dans le presse-papiers.");
+                            }
+                          }}
+                        >
+                          📋 Lien
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-navy"
+                          style={{ padding: "6px 10px", fontSize: 11, background: "#B91C1C" }}
+                          onClick={() => void handleDeleteImage(row)}
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </div>
         </div>

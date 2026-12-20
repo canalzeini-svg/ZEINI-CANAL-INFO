@@ -35,6 +35,20 @@ export const mediaChunks = sqliteTable(
   (table) => [uniqueIndex("media_chunks_media_idx_unique").on(table.mediaId, table.chunkIndex)],
 );
 
+/** Catalogue dédié des images enregistrées dans la base de données Cloudflare D1 (tous formats et dimensions). */
+export const images = sqliteTable("images", {
+  id: text("id").primaryKey(),
+  title: text("title").notNull().default(""),
+  caption: text("caption").notNull().default(""),
+  fileName: text("file_name").notNull().default(""),
+  mimeType: text("mime_type").notNull().default("image/jpeg"),
+  url: text("url").notNull(),
+  width: integer("width"),
+  height: integer("height"),
+  byteSize: integer("byte_size").notNull().default(0),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull().default(nowDefault),
+});
+
 /** Types d'informations / classement des médias (Actualité, Reportage, Dossier…). */
 export const articleTypes = sqliteTable("article_types", {
   id: integer("id").primaryKey({ autoIncrement: true }),

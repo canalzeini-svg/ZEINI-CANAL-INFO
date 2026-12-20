@@ -85,6 +85,20 @@ export default function ArticlePublisher({
   const [imageMeta, setImageMeta] = useState<string | null>(null);
   const [imageCaption, setImageCaption] = useState(initialArticle?.imageCaption ?? "");
   const [photoProgress, setPhotoProgress] = useState<number | null>(null);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryLoading, setLibraryLoading] = useState(false);
+  const [libraryImages, setLibraryImages] = useState<
+    {
+      id: string;
+      title: string;
+      caption: string;
+      url: string;
+      mimeType: string;
+      width: number | null;
+      height: number | null;
+      byteSize: number;
+    }[]
+  >([]);
 
   // 2. Chapeau
   const [subtitle, setSubtitle] = useState(initialArticle?.subtitle ?? "");
@@ -249,6 +263,26 @@ export default function ArticlePublisher({
     setImageUrlInput("");
     setImageMeta(null);
     if (photoInputRef.current) photoInputRef.current.value = "";
+  }
+
+  async function toggleImageLibrary() {
+    const next = !libraryOpen;
+    setLibraryOpen(next);
+    if (next) {
+      setLibraryLoading(true);
+      try {
+        const res = await fetch("/api/admin/images");
+        const data = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          images?: typeof libraryImages;
+        } | null;
+        if (data?.ok && Array.isArray(data.images)) {
+          setLibraryImages(data.images);
+        }
+      } finally {
+        setLibraryLoading(false);
+      }
+    }
   }
 
   function insertNewParagraph() {
@@ -747,6 +781,104 @@ export default function ArticlePublisher({
                 </div>
               </div>
             )}
+
+            <div style={{ marginTop: 12 }}>
+              <button
+                type="button"
+                className="btn-light"
+                style={{ padding: "8px 14px", fontSize: 12 }}
+                onClick={() => void toggleImageLibrary()}
+              >
+                {libraryOpen
+                  ? "Masquer la banque d'images D1"
+                  : "🗂️ Choisir une image déjà enregistrée dans la base de données D1"}
+              </button>
+
+              {libraryOpen && (
+                <div
+                  style={{
+                    marginTop: 10,
+                    padding: 14,
+                    borderRadius: 12,
+                    border: "1px solid #CBD5E1",
+                    background: "#F8FAFC",
+                  }}
+                >
+                  {libraryLoading ? (
+                    <p style={{ fontSize: 12.5, color: "#64748B" }}>
+                      Chargement des images de la base Cloudflare D1…
+                    </p>
+                  ) : libraryImages.length === 0 ? (
+                    <p style={{ fontSize: 12.5, color: "#64748B" }}>
+                      Aucune image enregistrée dans la table <code>images</code> pour le moment.
+                      Toute image importée ci-dessus y sera ajoutée automatiquement.
+                    </p>
+                  ) : (
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(auto-fill, minmax(135px, 1fr))",
+                        gap: 10,
+                      }}
+                    >
+                      {libraryImages.map((imgItem) => (
+                        <button
+                          key={imgItem.id}
+                          type="button"
+                          onClick={() => {
+                            setImage(imgItem.url);
+                            setImageUrlInput("");
+                            if (imgItem.caption && !imageCaption.trim()) {
+                              setImageCaption(imgItem.caption);
+                            }
+                            const dim =
+                              imgItem.width && imgItem.height
+                                ? `${imgItem.width}×${imgItem.height} px`
+                                : "Image D1";
+                            setImageMeta(dim);
+                            setLibraryOpen(false);
+                          }}
+                          style={{
+                            border: "1px solid #CBD5E1",
+                            borderRadius: 10,
+                            overflow: "hidden",
+                            background: "#FFFFFF",
+                            padding: 6,
+                            cursor: "pointer",
+                            textAlign: "left",
+                          }}
+                        >
+                          <img
+                            src={imgItem.url}
+                            alt={imgItem.title}
+                            style={{
+                              width: "100%",
+                              aspectRatio: "16 / 10",
+                              objectFit: "cover",
+                              borderRadius: 6,
+                              background: "#0F172A",
+                            }}
+                          />
+                          <div
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 700,
+                              color: "#062A4E",
+                              marginTop: 5,
+                              whiteSpace: "nowrap",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                            }}
+                          >
+                            {imgItem.title || imgItem.id}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
 
             <div className="form-2col" style={{ marginTop: 14 }}>
               <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155" }}>

@@ -100,6 +100,7 @@ export async function uploadMediaFileToSite(
   file: File,
   kind: "image" | "audio" | "video",
   onProgress?: (percent: number) => void,
+  extra?: { title?: string; caption?: string },
 ): Promise<UploadResult> {
   const mimeType = inferMimeTypeFromName(file.name, file.type, kind);
   const meta: { width?: number; height?: number; durationSec?: number } =
@@ -119,6 +120,8 @@ export async function uploadMediaFileToSite(
     body: JSON.stringify({
       kind,
       fileName: file.name,
+      title: extra?.title ?? "",
+      caption: extra?.caption ?? "",
       mimeType,
       byteSize: totalBytes,
       chunkCount,

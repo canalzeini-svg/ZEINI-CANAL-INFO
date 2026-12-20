@@ -9,6 +9,7 @@ import {
   audios,
   bookmarks,
   broadcasts,
+  images,
   mediaChunks,
   mediaFiles,
   radioState,
@@ -155,6 +156,7 @@ export async function resetDemoData(options: { clearSubscribers?: boolean } = {}
   await db.delete(tickerItems);
   await db.delete(scheduleItems);
   await db.delete(tips);
+  await db.delete(images);
   await db.delete(mediaChunks);
   await db.delete(mediaFiles);
 
