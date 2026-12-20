@@ -80,6 +80,8 @@ export default function AdminPanel({
   const isOwner = admin.role === "owner";
   const [tab, setTab] = useState<Tab>("overview");
   const [stats, setStats] = useState<Record<string, number> | null>(null);
+  const [dbConnected, setDbConnected] = useState<boolean | null>(null);
+  const [dbError, setDbError] = useState<string | null>(null);
   const [demoResetDone, setDemoResetDone] = useState(false);
   const [rows, setRows] = useState<AnyRow[]>([]);
   const [types, setTypes] = useState<ArticleTypeRow[]>([]);
@@ -110,6 +112,8 @@ export default function AdminPanel({
       if (nextTab === "overview") {
         const payload = await api("/api/admin/stats");
         setStats(payload.stats as Record<string, number>);
+        setDbConnected(payload.dbConnected !== false);
+        setDbError(payload.dbError ? String(payload.dbError) : null);
         setDemoResetDone(Boolean(payload.demoReset));
       } else if (nextTab === "publier") {
         const typePayload = await api("/api/admin/types");
@@ -153,6 +157,8 @@ export default function AdminPanel({
       .then((payload) => {
         if (!cancelled) {
           setStats(payload.stats as Record<string, number>);
+          setDbConnected(payload.dbConnected !== false);
+          setDbError(payload.dbError ? String(payload.dbError) : null);
           setDemoResetDone(Boolean(payload.demoReset));
         }
       })
@@ -504,6 +510,34 @@ export default function AdminPanel({
           </button>
         ))}
       </nav>
+
+      {dbConnected !== null && (
+        <div
+          className="form-card"
+          style={{
+            marginBottom: 16,
+            padding: "12px 16px",
+            borderColor: dbConnected ? "#6EE7B7" : "#FCA5A5",
+            background: dbConnected ? "#ECFDF5" : "#FEF2F2",
+          }}
+        >
+          {dbConnected ? (
+            <div style={{ fontSize: 13, fontWeight: 800, color: "#065F46" }}>
+              🟢 Base de données Cloudflare D1 connectée et opérationnelle — toutes vos publications
+              (articles, photos, vidéos, audios) sont enregistrées en direct.
+            </div>
+          ) : (
+            <div style={{ color: "#991B1B" }}>
+              <div style={{ fontSize: 13.5, fontWeight: 800 }}>
+                🔴 Base Cloudflare D1 non connectée sur ce déploiement Vercel
+              </div>
+              <p style={{ fontSize: 12.5, marginTop: 4, lineHeight: 1.5 }}>
+                {dbError}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
 
       {error && (
         <p className="form-status err" style={{ marginBottom: 12 }}>

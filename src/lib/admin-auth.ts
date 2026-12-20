@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { admins } from "@/db/schema";
 import { ensureSeeded } from "@/lib/data";
+import { OWNER_ADMIN } from "@/lib/seed-data";
 
 export const ADMIN_COOKIE = "zeini_admin";
 
@@ -43,18 +44,38 @@ async function findAdminRow(id: number) {
 export async function loginAdmin(email: string, password: string): Promise<AdminUser | null> {
   const normalized = email.trim().toLowerCase();
   if (!normalized || !password) return null;
-  await ensureSeeded();
-  const rows = await db.select().from(admins).where(eq(admins.email, normalized)).limit(1);
-  const admin = rows[0];
-  if (!admin || !verifyPassword(password, admin.passwordHash)) return null;
-  const store = await cookies();
-  store.set(ADMIN_COOKIE, `${admin.id}.${sessionToken(admin)}`, {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 12,
-  });
-  return { id: admin.id, email: admin.email, role: admin.role };
+
+  try {
+    await ensureSeeded();
+    const rows = await db.select().from(admins).where(eq(admins.email, normalized)).limit(1);
+    const admin = rows[0];
+    if (!admin || !verifyPassword(password, admin.passwordHash)) return null;
+    const store = await cookies();
+    store.set(ADMIN_COOKIE, `${admin.id}.${sessionToken(admin)}`, {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 12,
+    });
+    return { id: admin.id, email: admin.email, role: admin.role };
+  } catch {
+    // Secours propriétaire : permet au propriétaire d'accéder à /admin même si D1 n'est pas encore reliée sur Vercel
+    if (
+      normalized === OWNER_ADMIN.email.toLowerCase() &&
+      verifyPassword(password, OWNER_ADMIN.passwordHash)
+    ) {
+      const fallbackToken = sessionToken({ id: 0, passwordHash: OWNER_ADMIN.passwordHash });
+      const store = await cookies();
+      store.set(ADMIN_COOKIE, `0.${fallbackToken}`, {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 60 * 12,
+      });
+      return { id: 0, email: OWNER_ADMIN.email, role: "owner" };
+    }
+    return null;
+  }
 }
 
 export async function currentAdmin(): Promise<AdminUser | null> {
@@ -62,8 +83,19 @@ export async function currentAdmin(): Promise<AdminUser | null> {
   const raw = store.get(ADMIN_COOKIE)?.value;
   if (!raw) return null;
   const [idPart, token] = raw.split(".");
+  if (idPart === undefined || !token) return null;
   const id = Number(idPart);
-  if (!id || !token) return null;
+  if (!Number.isInteger(id) || id < 0) return null;
+
+  // Session propriétaire de secours (id === 0)
+  if (id === 0) {
+    const expected = sessionToken({ id: 0, passwordHash: OWNER_ADMIN.passwordHash });
+    if (token === expected) {
+      return { id: 0, email: OWNER_ADMIN.email, role: "owner" };
+    }
+    return null;
+  }
+
   try {
     const admin = await findAdminRow(id);
     if (!admin) return null;

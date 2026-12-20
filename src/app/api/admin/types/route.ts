@@ -22,10 +22,22 @@ async function guard() {
 }
 
 export async function GET() {
-  const denied = await guard();
-  if (denied) return denied;
-  const rows = await db.select().from(articleTypes).orderBy(asc(articleTypes.sortOrder));
-  return NextResponse.json({ ok: true, types: rows });
+  try {
+    await requireAdmin();
+  } catch {
+    return NextResponse.json({ ok: false, error: "Non autorisé." }, { status: 401 });
+  }
+  try {
+    await ensureSeeded();
+    const rows = await db.select().from(articleTypes).orderBy(asc(articleTypes.sortOrder));
+    return NextResponse.json({ ok: true, types: rows });
+  } catch {
+    const { ARTICLE_TYPES } = await import("@/lib/seed-data");
+    return NextResponse.json({
+      ok: true,
+      types: ARTICLE_TYPES.map((t, i) => ({ id: i + 1, ...t })),
+    });
+  }
 }
 
 export async function POST(request: Request) {

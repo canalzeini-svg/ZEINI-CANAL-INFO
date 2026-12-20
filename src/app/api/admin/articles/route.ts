@@ -30,13 +30,27 @@ async function guard() {
 }
 
 export async function GET() {
-  const denied = await guard();
-  if (denied) return denied;
-  const rows = await db
-    .select()
-    .from(articles)
-    .orderBy(desc(articles.featured), asc(articles.publishedOrder), desc(articles.createdAt));
-  return NextResponse.json({ ok: true, articles: rows });
+  try {
+    await requireAdmin();
+  } catch {
+    return NextResponse.json({ ok: false, error: "Non autorisé." }, { status: 401 });
+  }
+  try {
+    await ensureSeeded();
+    const rows = await db
+      .select()
+      .from(articles)
+      .orderBy(desc(articles.featured), asc(articles.publishedOrder), desc(articles.createdAt));
+    return NextResponse.json({ ok: true, articles: rows, dbConnected: true });
+  } catch (error) {
+    const { ARTICLES } = await import("@/lib/seed-data");
+    return NextResponse.json({
+      ok: true,
+      articles: ARTICLES.map((a) => ({ ...a, typeId: null, views: 0 })),
+      dbConnected: false,
+      dbError: describeError(error),
+    });
+  }
 }
 
 export async function POST(request: Request) {

@@ -13,6 +13,7 @@ import {
 } from "@/db/schema";
 import { requireAdmin } from "@/lib/admin-auth";
 import { describeError, ensureSeeded } from "@/lib/data";
+import { ARTICLES, ARTICLE_TYPES, BROADCASTS, TICKER } from "@/lib/seed-data";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,11 @@ async function countOf(
 export async function GET() {
   try {
     await requireAdmin();
+  } catch {
+    return NextResponse.json({ ok: false, error: "Non autorisé." }, { status: 401 });
+  }
+
+  try {
     await ensureSeeded();
     const [
       articleCount,
@@ -50,6 +56,7 @@ export async function GET() {
     ]);
     return NextResponse.json({
       ok: true,
+      dbConnected: true,
       demoReset: resetRow[0]?.value === "1",
       stats: {
         articles: articleCount,
@@ -62,10 +69,20 @@ export async function GET() {
       },
     });
   } catch (error) {
-    const message = describeError(error);
-    return NextResponse.json(
-      { ok: false, error: message === "unauthorized" ? "Non autorisé." : message },
-      { status: message === "unauthorized" ? 401 : 503 },
-    );
+    return NextResponse.json({
+      ok: true,
+      dbConnected: false,
+      dbError: describeError(error),
+      demoReset: false,
+      stats: {
+        articles: ARTICLES.length,
+        types: ARTICLE_TYPES.length,
+        broadcasts: BROADCASTS.length,
+        audios: 0,
+        ticker: TICKER.length,
+        tips: 0,
+        subscribers: 0,
+      },
+    });
   }
 }

@@ -16,11 +16,6 @@ type D1RawResponse = {
   result?: { results?: { columns: string[]; rows: unknown[][] }; success?: boolean }[];
 };
 
-type AccountsListResponse = {
-  success?: boolean;
-  result?: { id?: string; name?: string }[];
-};
-
 let cachedDiscoveredAccountId: string | null = null;
 
 function readApiToken(): string {
@@ -32,7 +27,7 @@ function readApiToken(): string {
   ).trim();
   if (!token) {
     throw new Error(
-      "CLOUDFLARE_API_TOKEN (ou CLOUDFLARE_D1_API_TOKEN) est requis pour se connecter à Cloudflare D1.",
+      "CLOUDFLARE_API_TOKEN (ou CLOUDFLARE_D1_API_TOKEN) est requis dans Vercel > Settings > Environment Variables.",
     );
   }
   return token;
@@ -46,16 +41,75 @@ function readDatabaseId(): string {
   ).trim();
 }
 
+async function discoverAccountIdFromCloudflare(apiBase: string, token: string): Promise<string | null> {
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    Accept: "application/json",
+  };
+
+  // 1. /client/v4/accounts
+  try {
+    const res = await fetch(`${apiBase}/client/v4/accounts?per_page=5`, {
+      method: "GET",
+      headers,
+      cache: "no-store",
+    });
+    const data = (await res.json().catch(() => null)) as {
+      result?: { id?: string }[];
+    } | null;
+    const found = data?.result?.find((a) => a?.id && /^[a-f0-9]{32}$/i.test(a.id))?.id;
+    if (found) return found;
+  } catch {
+    /* continuer */
+  }
+
+  // 2. /client/v4/memberships
+  try {
+    const res = await fetch(`${apiBase}/client/v4/memberships?per_page=5`, {
+      method: "GET",
+      headers,
+      cache: "no-store",
+    });
+    const data = (await res.json().catch(() => null)) as {
+      result?: { account?: { id?: string } }[];
+    } | null;
+    const found = data?.result?.find(
+      (m) => m?.account?.id && /^[a-f0-9]{32}$/i.test(m.account.id),
+    )?.account?.id;
+    if (found) return found;
+  } catch {
+    /* continuer */
+  }
+
+  // 3. /client/v4/zones
+  try {
+    const res = await fetch(`${apiBase}/client/v4/zones?per_page=5`, {
+      method: "GET",
+      headers,
+      cache: "no-store",
+    });
+    const data = (await res.json().catch(() => null)) as {
+      result?: { account?: { id?: string } }[];
+    } | null;
+    const found = data?.result?.find(
+      (z) => z?.account?.id && /^[a-f0-9]{32}$/i.test(z.account.id),
+    )?.account?.id;
+    if (found) return found;
+  } catch {
+    /* continuer */
+  }
+
+  return null;
+}
+
 async function resolveAccountId(apiBase: string, token: string, databaseId: string): Promise<string> {
   const configured = (process.env.CLOUDFLARE_ACCOUNT_ID || "").trim();
   const isCustomLocalBase = apiBase !== "https://api.cloudflare.com";
 
-  // En test local simulé, accepter tout identifiant non vide
   if (isCustomLocalBase && configured) {
     return configured;
   }
 
-  // Un Account ID Cloudflare valide fait 32 caractères hexadécimaux (sans tirets)
   if (/^[a-f0-9]{32}$/i.test(configured)) {
     return configured;
   }
@@ -64,36 +118,39 @@ async function resolveAccountId(apiBase: string, token: string, databaseId: stri
     return cachedDiscoveredAccountId;
   }
 
-  // Auto-découverte de l'Account ID via le jeton API Cloudflare (corrige automatiquement
-  // le cas où CLOUDFLARE_ACCOUNT_ID est vide ou contient par erreur l'UUID de la base D1)
+  const discovered = await discoverAccountIdFromCloudflare(apiBase, token);
+  if (discovered) {
+    cachedDiscoveredAccountId = discovered;
+    return discovered;
+  }
+
+  // Vérifier si le jeton lui-même est invalide ou expiré
   try {
-    const res = await fetch(`${apiBase}/client/v4/accounts?per_page=5`, {
+    const verifyRes = await fetch(`${apiBase}/client/v4/user/tokens/verify`, {
       method: "GET",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/json",
-      },
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       cache: "no-store",
     });
-    const data = (await res.json().catch(() => null)) as AccountsListResponse | null;
-    const discovered = data?.result?.find((acc) => acc?.id && /^[a-f0-9]{32}$/i.test(acc.id))?.id;
-    if (discovered) {
-      cachedDiscoveredAccountId = discovered;
-      return discovered;
+    if (verifyRes.status === 401) {
+      throw new Error(
+        "Le jeton CLOUDFLARE_API_TOKEN enregistré sur Vercel est invalide ou révoqué. Créez un jeton actif (Account > D1 > Edit) et mettez à jour CLOUDFLARE_API_TOKEN et CLOUDFLARE_ACCOUNT_ID (32 caractères sans tirets) sur Vercel.",
+      );
     }
-  } catch {
-    /* continuer vers le message d'erreur explicite ci-dessous */
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith("Le jeton CLOUDFLARE_API_TOKEN")) {
+      throw err;
+    }
   }
 
   if (configured && configured.toLowerCase() === databaseId.toLowerCase()) {
     throw new Error(
-      "CLOUDFLARE_ACCOUNT_ID contient l'ID de la base D1 (avec tirets) au lieu de votre Account ID Cloudflare (32 caractères sans tirets, visible dans Workers & Pages > Overview).",
+      "Dans Vercel > Settings > Environment Variables, CLOUDFLARE_ACCOUNT_ID contient l'ID de la base D1 (avec tirets) au lieu de votre Account ID Cloudflare (32 caractères sans tirets, visible dans l'URL dash.cloudflare.com/<ACCOUNT_ID> ou Workers & Pages > Overview). Remplacez-le puis cliquez sur Redeploy.",
     );
   }
 
   if (!configured) {
     throw new Error(
-      "CLOUDFLARE_ACCOUNT_ID est requis (32 caractères hexadécimaux dans Cloudflare > Workers & Pages > Overview).",
+      "CLOUDFLARE_ACCOUNT_ID est requis dans Vercel > Settings > Environment Variables (32 caractères sans tirets).",
     );
   }
 
