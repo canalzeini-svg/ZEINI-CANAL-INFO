@@ -1945,20 +1945,22 @@ export default function AdminPanel({
                     <span style={{ color: "#077EC0", fontWeight: 800 }}>
                       {String(row.role) === "owner" ? "👑 Propriétaire" : "Administrateur"}
                     </span>
-                    {Number(row.id) === admin.id && (
+                    {(Number(row.id) === admin.id ||
+                      String(row.email).toLowerCase() === admin.email.toLowerCase()) && (
                       <span style={{ color: "#64748B" }}> (vous)</span>
                     )}
                   </span>
-                  {Number(row.id) !== admin.id && (
-                    <button
-                      type="button"
-                      className="btn-navy"
-                      style={{ padding: "6px 10px", fontSize: 12 }}
-                      onClick={() => void removeAdmin(row)}
-                    >
-                      Supprimer
-                    </button>
-                  )}
+                  {Number(row.id) !== admin.id &&
+                    String(row.email).toLowerCase() !== admin.email.toLowerCase() && (
+                      <button
+                        type="button"
+                        className="btn-navy"
+                        style={{ padding: "6px 10px", fontSize: 12 }}
+                        onClick={() => void removeAdmin(row)}
+                      >
+                        Supprimer
+                      </button>
+                    )}
                 </div>
               ))}
               {rows.length === 0 && (

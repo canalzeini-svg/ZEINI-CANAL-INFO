@@ -31,6 +31,12 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
   if (!target[0]) {
     return NextResponse.json({ ok: false, error: "Administrateur introuvable." }, { status: 404 });
   }
+  if (target[0].email.toLowerCase() === me.email.toLowerCase()) {
+    return NextResponse.json(
+      { ok: false, error: "Vous ne pouvez pas supprimer votre propre compte." },
+      { status: 400 },
+    );
+  }
   if (target[0].role === "owner") {
     const owners = await db.select({ value: count() }).from(admins).where(eq(admins.role, "owner"));
     if (Number(owners[0]?.value ?? 0) <= 1) {
