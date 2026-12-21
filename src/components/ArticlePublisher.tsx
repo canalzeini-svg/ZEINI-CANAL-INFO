@@ -486,23 +486,17 @@ export default function ArticlePublisher({
             { ok: Boolean(image.trim()), label: "1. Photo *" },
             { ok: Boolean(subtitle.trim()), label: "2. Chapeau *" },
             { ok: paragraphs.length > 0, label: "3. Détails écrits *" },
-            { ok: Boolean(videoUrl.trim()), label: "4. Vidéo / Réseau social", optional: true },
-            { ok: Boolean(audioUrl.trim()), label: "5. Audio MP3/MP4/WAV", optional: true },
           ].map((item) => (
             <span
               key={item.label}
               style={{
                 padding: "4px 10px",
                 borderRadius: 999,
-                background: item.ok
-                  ? "#059669"
-                  : item.optional
-                    ? "rgba(255,255,255,0.12)"
-                    : "rgba(254,226,226,0.2)",
+                background: item.ok ? "#059669" : "rgba(254,226,226,0.2)",
                 color: "#FFFFFF",
               }}
             >
-              {item.ok ? "✓" : item.optional ? "＋" : "○"} {item.label}
+              {item.ok ? "✓" : "○"} {item.label}
             </span>
           ))}
         </div>
@@ -985,196 +979,12 @@ export default function ArticlePublisher({
           </section>
 
           {/* ZONE 4 : ESPACE DE PUBLICATION VIDÉO (RÉSEAUX SOCIAUX OU FICHIER TOUTES VERSIONS) */}
-          <section className="pub-zone">
-            <div className="pub-zone-header">
-              <div>
-                <span className="pub-step-badge">🎬 4. Espace Vidéo &amp; Réseaux Sociaux</span>
-                <h3 className="pub-zone-title">
-                  Intégrer une vidéo (Lien Réseau Social ou Fichier toutes versions)
-                </h3>
-                <p className="pub-zone-desc">
-                  Collez le lien d&apos;une vidéo depuis <strong>YouTube, Facebook, TikTok, Instagram,
-                  X/Twitter, Vimeo, Dailymotion, Telegram</strong> (elle s&apos;affichera sur le
-                  site exactement comme sur le réseau social) <strong>ou</strong> importez un
-                  fichier vidéo (MP4, WebM, MOV, OGG, MKV, 3GP…).
-                </p>
-              </div>
-              {videoUrl && (
-                <button
-                  type="button"
-                  className="btn-light"
-                  style={{ padding: "6px 11px", fontSize: 11.5 }}
-                  onClick={() => {
-                    setVideoUrl("");
-                    setVideoTitle("");
-                    if (videoInputRef.current) videoInputRef.current.value = "";
-                  }}
-                >
-                  ✕ Retirer la vidéo
-                </button>
-              )}
-            </div>
+                    <div className="pub-zone" style={{ padding: "12px 16px", fontSize: 12.5, fontWeight: 700, color: "#062A4E" }}>
+            🎬 Les vidéos et les audios se publient sur leur propre page :{" "}
+            <Link href="/admin/medias" style={{ color: "#077EC0", fontWeight: 800 }}>Vidéo &amp; Podcast</Link>.
+          </div>
 
-            <input
-              ref={videoInputRef}
-              type="file"
-              accept="video/*,.mp4,.m4v,.webm,.mov,.ogv,.ogg,.mkv,.3gp,.avi,.mpeg,.mpg"
-              style={{ display: "none" }}
-              onChange={(event) => void handleVideoFile(event.target.files?.[0])}
-            />
-
-            <div className="form-2col">
-              <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155" }}>
-                Lien vidéo Réseau Social (YouTube, Facebook, TikTok, Instagram, X…) ou code embed
-                <input
-                  className="field"
-                  style={{ marginTop: 5, marginBottom: 0 }}
-                  type="text"
-                  value={videoUrl}
-                  onChange={(event) => void handleSocialVideoPaste(event.target.value)}
-                  placeholder="Collez ici le lien de la vidéo (ex: https://www.facebook.com/... ou https://youtu.be/...)"
-                />
-              </label>
-
-              <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155" }}>
-                Titre / Légende de la vidéo (optionnel)
-                <input
-                  className="field"
-                  style={{ marginTop: 5, marginBottom: 0 }}
-                  type="text"
-                  value={videoTitle}
-                  onChange={(event) => setVideoTitle(event.target.value)}
-                  placeholder="Ex : Reportage vidéo en direct du terrain"
-                />
-              </label>
-            </div>
-
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                alignItems: "center",
-                gap: 10,
-                marginTop: 12,
-              }}
-            >
-              <button
-                type="button"
-                className="btn-navy"
-                style={{ padding: "9px 15px", fontSize: 12 }}
-                disabled={videoProgress !== null}
-                onClick={() => videoInputRef.current?.click()}
-              >
-                {videoProgress !== null
-                  ? `Téléversement vidéo (${videoProgress}%)…`
-                  : "📹 Importer un fichier vidéo (MP4, WebM, MOV, toutes versions)"}
-              </button>
-              {resolvingSocial && (
-                <span style={{ fontSize: 12, color: "#077EC0", fontWeight: 700 }}>
-                  Résolution du lien court réseau social…
-                </span>
-              )}
-              {parsedVideo && (
-                <span style={{ fontSize: 12, color: "#047857", fontWeight: 700 }}>
-                  ✓ Détecté : {parsedVideo.platform}
-                </span>
-              )}
-            </div>
-
-            {videoUrl.trim() && (
-              <div style={{ marginTop: 14 }}>
-                <VideoEmbedPlayer url={videoUrl} title={videoTitle || title} poster={image} />
-              </div>
-            )}
-          </section>
-
-          {/* ZONE 5 : ESPACE DE PUBLICATION AUDIO (MP3, MP4/M4A, WAV/WAVE & TOUTES VERSIONS) */}
-          <section className="pub-zone">
-            <div className="pub-zone-header">
-              <div>
-                <span className="pub-step-badge">🎙️ 5. Espace Audio (MP3, MP4, WAV &amp; toutes versions)</span>
-                <h3 className="pub-zone-title">
-                  Joindre un enregistrement audio, podcast ou déclaration vocale
-                </h3>
-                <p className="pub-zone-desc">
-                  Importez n&apos;importe quel format audio : <strong>MP3, MP4 / M4A, WAV / WAVE,
-                  OGG, OPUS, AAC, FLAC, WEBM, AMR, AIFF, WMA</strong>, ou collez un lien audio /
-                  SoundCloud / Spotify.
-                </p>
-              </div>
-              {audioUrl && (
-                <button
-                  type="button"
-                  className="btn-light"
-                  style={{ padding: "6px 11px", fontSize: 11.5 }}
-                  onClick={() => {
-                    setAudioUrl("");
-                    setAudioTitle("");
-                    if (audioInputRef.current) audioInputRef.current.value = "";
-                  }}
-                >
-                  ✕ Retirer l&apos;audio
-                </button>
-              )}
-            </div>
-
-            <input
-              ref={audioInputRef}
-              type="file"
-              accept="audio/*,video/mp4,.mp3,.mp4,.m4a,.m4b,.wav,.wave,.ogg,.oga,.opus,.aac,.flac,.webm,.amr,.3gp,.aif,.aiff,.wma"
-              style={{ display: "none" }}
-              onChange={(event) => void handleAudioFile(event.target.files?.[0])}
-            />
-
-            <div className="form-2col">
-              <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155" }}>
-                Lien audio (ou fichier importé automatiquement ci-dessous)
-                <input
-                  className="field"
-                  style={{ marginTop: 5, marginBottom: 0 }}
-                  type="text"
-                  value={audioUrl}
-                  onChange={(event) => setAudioUrl(event.target.value)}
-                  placeholder="Importez un fichier MP3/MP4/WAV ou collez un lien audio…"
-                />
-              </label>
-
-              <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155" }}>
-                Titre de l&apos;extrait audio / intervenant
-                <input
-                  className="field"
-                  style={{ marginTop: 5, marginBottom: 0 }}
-                  type="text"
-                  value={audioTitle}
-                  onChange={(event) => setAudioTitle(event.target.value)}
-                  placeholder="Ex : Déclaration audio / Bulletin vocal en Tamasheq & Français"
-                />
-              </label>
-            </div>
-
-            <div style={{ marginTop: 12 }}>
-              <button
-                type="button"
-                className="btn-navy"
-                style={{ padding: "9px 15px", fontSize: 12 }}
-                disabled={audioProgress !== null}
-                onClick={() => audioInputRef.current?.click()}
-              >
-                {audioProgress !== null
-                  ? `Téléversement audio (${audioProgress}%)…`
-                  : "🎵 Importer un fichier Audio (MP3, MP4/M4A, WAV/WAVE, OGG, AAC, FLAC…)"}
-              </button>
-            </div>
-
-            {audioUrl.trim() && (
-              <div style={{ marginTop: 14 }}>
-                <AudioEmbedPlayer url={audioUrl} title={audioTitle || title} subtitle={author} />
-              </div>
-            )}
-          </section>
-
-          {/* PARAMÈTRES COMPLÉMENTAIRES & VALIDATION */}
-          <section className="pub-zone">
+<section className="pub-zone">
             <div className="pub-zone-header">
               <div>
                 <span className="pub-step-badge">⚙️ Signature &amp; Mise en avant</span>

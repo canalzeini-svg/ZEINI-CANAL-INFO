@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AudioEmbedPlayer, VideoEmbedPlayer } from "@/components/MediaEmbed";
+import RedactionForm from "@/components/RedactionForm";
 import ZeiniLogo from "@/components/ZeiniLogo";
 import {
   RUBRICS,
@@ -669,6 +670,8 @@ export default function ZeiniSite({
         </div>
       </div>
 
+      <a href="#actualites" className="skip-link">Aller directement aux articles</a>
+
       <main id="top">
         {/* SECTION 1: DIRECT TV & FIL CONTINU */}
         <section id="direct-une" className="hero-section">
@@ -936,7 +939,7 @@ export default function ZeiniSite({
 
             {lead ? (
               <>
-                <div className="lead-article" onClick={() => openArticle(lead.id)}>
+                <Link href={`/article/${lead.id}`} className="lead-article" style={{ textDecoration: "none", color: "inherit" }}>
                   <div
                     className="lead-img-wrap"
                     style={lead.imageFit === "contain" ? { background: "#0F172A" } : undefined}
@@ -975,16 +978,17 @@ export default function ZeiniSite({
                       <span className="read-link">Lire le dossier ↗</span>
                     </div>
                   </div>
-                </div>
+                </Link>
                 {rest.length > 0 && (
                   <div className="articles-grid">
                     {rest.map((article) => {
                       const saved = bookmarks.includes(article.id);
                       return (
-                        <article
+                        <Link
+                          href={`/article/${article.id}`}
                           className="art-card"
                           key={article.id}
-                          onClick={() => openArticle(article.id)}
+                          style={{ textDecoration: "none", color: "inherit" }}
                         >
                           <div>
                             <div
@@ -1017,9 +1021,7 @@ export default function ZeiniSite({
                                 type="button"
                                 className={`bookmark-btn${saved ? " saved" : ""}`}
                                 aria-label={saved ? "Retirer des favoris" : "Ajouter aux favoris"}
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  toggleBookmark(article.id);
+                                onClick={(event) => { event.preventDefault(); event.stopPropagation(); toggleBookmark(article.id);
                                 }}
                               >
                                 ★
@@ -1039,7 +1041,7 @@ export default function ZeiniSite({
                             </span>
                             <span className="read-link">Lire l’article ↗</span>
                           </div>
-                        </article>
+                        </Link>
                       );
                     })}
                   </div>
@@ -1128,6 +1130,24 @@ export default function ZeiniSite({
         )}
 
         {/* SECTION 3: GRILLE TV */}
+        {/* SECTION À PROPOS */}
+        <section id="a-propos" className="about-sec">
+          <div className="container">
+            <div className="sec-kicker">📡 PRÉSENTATION DU MÉDIA</div>
+            <h2 className="sec-title">ZEINI CANAL INFOS</h2>
+            <p className="about-tagline">Votre source d&apos;information au quotidien</p>
+            <div className="about-body">
+              <p>ZEINI CANAL INFOS est un média d&apos;information en ligne consacré à la couverture de l&apos;actualité locale, régionale, nationale et internationale.</p>
+              <p>Basé dans la région de Kidal, au nord du Mali, ZEINI CANAL INFOS se donne pour mission d&apos;informer le public à travers des informations fiables, des reportages, des enquêtes, des analyses et des actualités en temps réel.</p>
+              <p>Le média s&apos;intéresse particulièrement aux domaines de la société, de la politique, de l&apos;économie, de l&apos;éducation, de la culture, de la sécurité, de l&apos;environnement et du développement.</p>
+              <p>À travers sa plateforme numérique, ZEINI CANAL INFOS entend rapprocher l&apos;information des citoyens, valoriser les réalités locales et donner une visibilité aux événements qui marquent la vie des populations.</p>
+              <p><strong>ZEINI CANAL INFOS : informer, éclairer et rapprocher les communautés.</strong></p>
+              <p>Zone de couverture : Kidal, Azawad, Mali, Afrique et international.</p>
+              <p>Implantation : Kidal, région de Kidal, Mali.</p>
+            </div>
+          </div>
+        </section>
+
         <section id="grille-tv" className="schedule-sec">
           <div className="container">
             <div className="schedule-box">
@@ -1233,48 +1253,7 @@ export default function ZeiniSite({
                 Vous souhaitez signaler une initiative locale, un événement culturel ou un sujet de
                 terrain ? Notre cellule de vérification examine chaque témoignage.
               </p>
-              <form onSubmit={(event) => void submitTip(event)}>
-                <div className="form-2col">
-                  <select className="field" name="channel" defaultValue="proposition">
-                    <option value="proposition">📩 Proposition privée / Témoignage citoyen</option>
-                    <option value="correspondance">✉️ Correspondance officielle à la rédaction</option>
-                  </select>
-                  <input className="field" name="contact" type="email" placeholder="Votre e-mail (optionnel)" />
-                </div>
-                <div className="form-2col">
-                  <input className="field" name="name" type="text" placeholder="Votre nom ou pseudonyme" />
-                  <input className="field" name="location" type="text" placeholder="Ville / Région ou Objet" />
-                </div>
-                <textarea
-                  className="field"
-                  name="message"
-                  rows={3}
-                  required
-                  placeholder="Décrivez votre information, proposition privée ou correspondance…"
-                />
-                <button
-                  type="submit"
-                  className="btn-navy"
-                  disabled={tipState.status === "sending"}
-                >
-                  {tipState.status === "sending" ? "Envoi en cours…" : "✉ Envoyer à ZEINI CANAL INFO"}
-                </button>
-                {tipState.status === "ok" && (
-                  <p className="form-status ok">✓ {tipState.message}</p>
-                )}
-                {tipState.status === "err" && <p className="form-status err">⚠ {tipState.message}</p>}
-                <p className="form-hint">
-                  Les témoignages sont stockés dans notre base de rédaction et traités sous 24 h.
-                  Vous pouvez aussi nous écrire à{" "}
-                  <a href={`mailto:${CONTACT_EMAIL}`} style={{ color: "#077EC0", fontWeight: 800 }}>
-                    {CONTACT_EMAIL}
-                  </a>{" "}
-                  ou appeler le{" "}
-                  <a href={`tel:${CONTACT_PHONE_TEL}`} style={{ color: "#077EC0", fontWeight: 800 }}>
-                    {CONTACT_PHONE}
-                  </a>.
-                </p>
-              </form>
+              <RedactionForm contactEmail={CONTACT_EMAIL} contactPhone={CONTACT_PHONE} contactPhoneTel={CONTACT_PHONE_TEL} />
             </div>
             <div className="news-card-box">
               <div>
@@ -1441,9 +1420,26 @@ export default function ZeiniSite({
               </ul>
             </div>
           </div>
-          <div style={{ marginTop: 28, paddingTop: 18, borderTop: "1px solid rgba(255,255,255,0.1)", fontSize: 13, lineHeight: 1.7 }}>
+          <div style={{ marginTop: 28, paddingTop: 18, borderTop: "1px solid rgba(255,255,255,0.1)", fontSize: 13, lineHeight: 1.8 }}>
             <div style={{ fontWeight: 800, color: "#FFFFFF" }}>📍 Région : Algérie</div>
-            <div style={{ color: "#CBD5E1" }}>Site développé par les teams <strong style={{ color: "#7DD3FC" }}>SITDOWORLD INFORMATIQUE</strong></div>
+            <div style={{ color: "#CBD5E1" }}>
+              Site développé par les teams{" "}
+              <a href="https://www.sitdoworldinformatique.site/" target="_blank" rel="noopener noreferrer" style={{ color: "#7DD3FC", fontWeight: 800, textDecoration: "underline" }}>
+                SITDOWORLD INFORMATIQUE
+              </a>
+            </div>
+            <div style={{ color: "#CBD5E1" }}>
+              Contact développeur :{" "}
+              <a href="mailto:sitdoworldinformatique@gmail.com" style={{ color: "#BAE6FD", fontWeight: 700 }}>
+                sitdoworldinformatique@gmail.com
+              </a>
+            </div>
+            <div style={{ color: "#CBD5E1" }}>
+              WhatsApp développeur :{" "}
+              <a href="https://wa.me/213833358006" target="_blank" rel="noopener noreferrer" style={{ color: "#BAE6FD", fontWeight: 700 }}>
+                0833358006
+              </a>
+            </div>
           </div>
           <div className="footer-bottom">
             <span>© 2026 ZEINI CANAL INFO — J’ai une nation qui m’attend. Tous droits réservés.</span>

@@ -553,3 +553,20 @@ a { color: inherit; }
   font-weight: 800;
   line-height: 1;
 }
+
+/* Accessibilité & rapidité des clics */
+button, a, [role="button"] { touch-action: manipulation; }
+.skip-link { position: absolute; left: -9999px; top: 8px; z-index: 80; background: #062A4E; color: #FFFFFF; padding: 10px 14px; border-radius: 10px; font-size: 13px; font-weight: 800; text-decoration: none; }
+.skip-link:focus { left: 8px; }
+a.lead-article, a.art-card { color: inherit; text-decoration: none; }
+
+/* Justification automatique des textes (marges gauche et droite alignées) */
+.editorial-p, .article-page p, .about-body p, .lead-sub, .art-sub {
+  text-align: justify; text-justify: inter-word; hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word;
+}
+
+/* Présentation du média */
+.about-sec { background: #FFFFFF; border-top: 1px solid #E2E8F0; border-bottom: 1px solid #E2E8F0; padding: 40px 0; }
+.about-tagline { font-size: 15px; font-weight: 700; color: #077EC0; margin-top: 6px; }
+.about-body { max-width: 900px; margin-top: 14px; }
+.about-body p { font-size: 15px; color: #334155; line-height: 1.75; margin-bottom: 12px; }
