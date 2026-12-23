@@ -12,6 +12,7 @@ import {
   comments,
   correspondences,
   images,
+  likes,
   mediaChunks,
   mediaFiles,
   pushNotifications,
@@ -161,6 +162,7 @@ export async function resetDemoData(options: { clearSubscribers?: boolean } = {}
   await db.delete(tips);
   await db.delete(correspondences);
   await db.delete(comments);
+  await db.delete(likes);
   await db.delete(pushNotifications);
   await db.delete(images);
   await db.delete(mediaChunks);
@@ -228,6 +230,7 @@ export async function getSiteData(): Promise<SiteDataPayload> {
       db
         .select()
         .from(articles)
+        .where(eq(articles.archived, false))
         .orderBy(desc(articles.featured), asc(articles.publishedOrder), desc(articles.createdAt)),
       db.select().from(broadcasts).orderBy(asc(broadcasts.sortOrder)),
       db

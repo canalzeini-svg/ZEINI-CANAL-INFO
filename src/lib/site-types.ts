@@ -116,9 +116,17 @@ export type SiteData = {
 
 export const RUBRICS = [
   "Tout",
-  "Sahara & Sahel",
-  "Société & Nation",
-  "Culture & Tifinagh",
-  "Économie & Eau",
-  "Diaspora & Jeunesse",
+  "À la Une",
+  "Actualité locale",
+  "Actualité régionale",
+  "Actualité nationale",
+  "Actualité internationale",
+  "Société",
+  "Politique",
+  "Économie",
+  "Éducation",
+  "Culture",
+  "Sécurité",
+  "Environnement",
+  "Développement",
 ];

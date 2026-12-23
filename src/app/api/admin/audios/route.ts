@@ -60,7 +60,7 @@ export async function POST(request: Request) {
     .values({
       id: `aud-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       title,
-      rubric: String(body?.rubric ?? "").trim() || "Sahara & Sahel",
+      rubric: String(body?.rubric ?? "").trim() || "Actualité locale",
       speaker: String(body?.speaker ?? "").trim() || "Rédaction ZEINI CANAL INFO",
       duration: String(body?.duration ?? "").trim(),
       publishedAt: String(body?.publishedAt ?? "").trim() || "À l'instant",

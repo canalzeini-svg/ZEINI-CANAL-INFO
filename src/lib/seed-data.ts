@@ -42,7 +42,7 @@ export const BROADCASTS: SeedBroadcast[] = [
     isLive: true,
     viewers: "4 820 spectateurs",
     presenter: "Rédaction Centrale Zeini Canal Info",
-    rubric: "Sahara & Sahel",
+    rubric: "Actualité locale",
     thumbnail:
       "https://images.pexels.com/photos/32287305/pexels-photo-32287305.jpeg?auto=compress&cs=tinysrgb&fit=crop&h=627&w=1200",
     summary:
@@ -250,7 +250,7 @@ export const ARTICLES: SeedArticle[] = [
       "Routes transsahariennes et commerce régional : les nouveaux pôles logistiques en débat",
     subtitle:
       "Entre modernisation des corridors routiers, énergies renouvelables et entrepreneuriat des jeunes, les échanges Nord-Sud se réinventent.",
-    rubric: "Sahara & Sahel",
+    rubric: "Actualité locale",
     author: "Desk Géopolitique & Économie",
     location: "Corridor Transsaharien",
     publishedAt: "Il y a 2 jours",
@@ -266,7 +266,7 @@ export const ARTICLES: SeedArticle[] = [
       "Les économistes interrogés par ZEINI CANAL INFO soulignent toutefois une condition essentielle à la réussite de ces corridors : l’inclusion directe des populations riveraines dans les emplois, la logistique et la transformation locale.",
       "Notre dossier complet examine les perspectives ouvertes par le déploiement de la fibre optique transsaharienne pour les jeunes entreprises de services numériques.",
     ],
-    tags: ["Sahara & Sahel", "Commerce", "Infrastructures", "Analyse"],
+    tags: ["Actualité locale", "Commerce", "Infrastructures", "Analyse"],
   },
 ];
 
@@ -344,7 +344,7 @@ export const SCHEDULE = [
 
 export const RUBRICS = [
   "Tout",
-  "Sahara & Sahel",
+  "Actualité locale",
   "Société & Nation",
   "Culture & Tifinagh",
   "Économie & Eau",

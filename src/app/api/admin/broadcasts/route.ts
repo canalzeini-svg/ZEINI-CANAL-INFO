@@ -61,7 +61,7 @@ export async function POST(request: Request) {
       isLive,
       viewers: String(body?.viewers ?? "").trim() || "1080p HD",
       presenter: String(body?.presenter ?? "").trim() || "Rédaction ZEINI CANAL INFO",
-      rubric: String(body?.rubric ?? "").trim() || "Sahara & Sahel",
+      rubric: String(body?.rubric ?? "").trim() || "Actualité locale",
       thumbnail,
       videoUrl,
       audioUrl,

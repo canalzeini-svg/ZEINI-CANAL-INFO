@@ -12,11 +12,20 @@ import { getAutoThumbnailForVideoUrl } from "@/lib/media-embed";
 type Row = Record<string, unknown> & { id: string | number };
 
 const RUBRICS = [
-  "Sahara & Sahel",
-  "Société & Nation",
-  "Culture & Tifinagh",
-  "Économie & Eau",
-  "Diaspora & Jeunesse",
+  "Tout",
+  "À la Une",
+  "Actualité locale",
+  "Actualité régionale",
+  "Actualité nationale",
+  "Actualité internationale",
+  "Société",
+  "Politique",
+  "Économie",
+  "Éducation",
+  "Culture",
+  "Sécurité",
+  "Environnement",
+  "Développement",
 ];
 
 async function api(path: string, init?: RequestInit) {

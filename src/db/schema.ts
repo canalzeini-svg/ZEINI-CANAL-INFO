@@ -83,6 +83,7 @@ export const articles = sqliteTable("articles", {
   tags: text("tags", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
   status: text("status").notNull().default("published"), // "published" | "pending" | "archived"
   typeId: integer("type_id"),
+  archived: integer("archived", { mode: "boolean" }).notNull().default(false),
   views: integer("views").notNull().default(0),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull().default(nowDefault),
 });
@@ -109,7 +110,7 @@ export const broadcasts = sqliteTable("broadcasts", {
 export const audios = sqliteTable("audios", {
   id: text("id").primaryKey(),
   title: text("title").notNull(),
-  rubric: text("rubric").notNull().default("Sahara & Sahel"),
+  rubric: text("rubric").notNull().default("Actualité locale"),
   speaker: text("speaker").notNull().default("Rédaction ZEINI CANAL INFO"),
   duration: text("duration").notNull().default(""),
   publishedAt: text("published_at").notNull().default("À l'instant"),
@@ -169,6 +170,18 @@ export const correspondences = sqliteTable("correspondences", {
 });
 
 /** Commentaires des lecteurs sur les articles. */
+/** Compteur "J'aime" par article (1 clic par appareil). */
+export const likes = sqliteTable(
+  "likes",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    articleId: text("article_id").notNull(),
+    deviceKey: text("device_key").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull().default(nowDefault),
+  },
+  (table) => [uniqueIndex("likes_article_device_unique").on(table.articleId, table.deviceKey)],
+);
+
 export const comments = sqliteTable("comments", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   articleId: text("article_id").notNull(),

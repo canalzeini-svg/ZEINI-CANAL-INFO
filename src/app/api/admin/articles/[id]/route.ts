@@ -101,6 +101,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     if (Number.isFinite(num)) patch.publishedOrder = num;
   }
   if (typeof body?.featured === "boolean") patch.featured = body.featured;
+  if (typeof body?.archived === "boolean") patch.archived = body.archived;
 
   if (body?.content !== undefined) {
     const content = normalizeParagraphs(body.content);

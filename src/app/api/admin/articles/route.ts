@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { asc, desc } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { articles } from "@/db/schema";
 import { requireAdmin } from "@/lib/admin-auth";
@@ -30,7 +30,7 @@ async function guard() {
   }
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     await requireAdmin();
   } catch {
@@ -38,9 +38,11 @@ export async function GET() {
   }
   try {
     await ensureSeeded();
+    const onlyArchived = new URL(request.url).searchParams.get("archived") === "1";
     const rows = await db
       .select()
       .from(articles)
+      .where(eq(articles.archived, onlyArchived))
       .orderBy(desc(articles.featured), asc(articles.publishedOrder), desc(articles.createdAt));
     return NextResponse.json({ ok: true, articles: rows, dbConnected: true });
   } catch (error) {
@@ -133,7 +135,7 @@ export async function POST(request: Request) {
       id,
       title,
       subtitle,
-      rubric: String(body?.rubric ?? "").trim() || "Sahara & Sahel",
+      rubric: String(body?.rubric ?? "").trim() || "Actualité locale",
       author: String(body?.author ?? "").trim() || "Rédaction ZEINI CANAL INFO",
       location: String(body?.location ?? "").trim() || "Algérie",
       publishedAt: String(body?.publishedAt ?? "").trim() || "À l'instant",

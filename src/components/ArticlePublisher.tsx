@@ -13,12 +13,21 @@ import { parseVideoSource } from "@/lib/media-embed";
 import type { ArticleRow, ArticleTypeRow, ImageFitMode } from "@/lib/site-types";
 
 export const EDITORIAL_RUBRICS = [
-  "Sahara & Sahel",
-  "Société & Nation",
-  "Culture & Tifinagh",
-  "Économie & Eau",
-  "Diaspora & Jeunesse",
-] as const;
+  "Tout",
+  "À la Une",
+  "Actualité locale",
+  "Actualité régionale",
+  "Actualité nationale",
+  "Actualité internationale",
+  "Société",
+  "Politique",
+  "Économie",
+  "Éducation",
+  "Culture",
+  "Sécurité",
+  "Environnement",
+  "Développement",
+];
 
 export type EditableArticle = Partial<ArticleRow> & {
   id?: string;
@@ -1063,7 +1072,7 @@ export default function ArticlePublisher({
                   type="text"
                   value={tagsText}
                   onChange={(event) => setTagsText(event.target.value)}
-                  placeholder="Algérie, Actualité, Sahara"
+                  placeholder="Kidal, Actualité, Société"
                 />
               </label>
 
