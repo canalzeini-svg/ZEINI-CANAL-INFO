@@ -79,9 +79,6 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
   if ("title" in patch && !patch.title) {
     return NextResponse.json({ ok: false, error: "Le titre de l'article est requis." }, { status: 400 });
   }
-  if ("subtitle" in patch && !patch.subtitle) {
-    return NextResponse.json({ ok: false, error: "Le chapeau de l'article est requis." }, { status: 400 });
-  }
   if ("image" in patch) {
     const img = String(patch.image ?? "");
     if (!isValidArticleImage(img)) {

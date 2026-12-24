@@ -70,12 +70,6 @@ export async function POST(request: Request) {
   }
 
   const subtitle = String(body?.subtitle ?? "").trim();
-  if (!subtitle) {
-    return NextResponse.json(
-      { ok: false, error: "Le chapeau de l'article (résumé d'accroche) est requis." },
-      { status: 400 },
-    );
-  }
 
   const image = String(body?.image ?? "").trim();
   if (!image) {

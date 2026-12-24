@@ -69,6 +69,7 @@ export default function ArticlePublisher({
 
   const [title, setTitle] = useState(initialArticle?.title ?? "");
   const [rubric, setRubric] = useState(initialArticle?.rubric ?? EDITORIAL_RUBRICS[0]);
+  const [langMode, setLangMode] = useState<"fr" | "ar">("fr");
   const [typeId, setTypeId] = useState<string>(
     initialArticle?.typeId != null
       ? String(initialArticle.typeId)
@@ -350,12 +351,6 @@ export default function ArticlePublisher({
       );
       return;
     }
-    if (!subtitle.trim()) {
-      setError(
-        "Avant de publier une information, le chapeau de l'article est obligatoire (Zone 2).",
-      );
-      return;
-    }
     if (paragraphs.length === 0) {
       setError(
         "Avant de publier une information, le texte écrit des détails de l'article est obligatoire (Zone 3).",
@@ -493,7 +488,7 @@ export default function ArticlePublisher({
           {[
             { ok: Boolean(title.trim()), label: "Titre & Classement *" },
             { ok: Boolean(image.trim()), label: "1. Photo *" },
-            { ok: Boolean(subtitle.trim()), label: "2. Chapeau *" },
+            { ok: Boolean(subtitle.trim()), label: "2. Chapeau / Accroche", optional: true },
             { ok: paragraphs.length > 0, label: "3. Détails écrits *" },
           ].map((item) => (
             <span
@@ -581,7 +576,11 @@ export default function ArticlePublisher({
       )}
 
       <div className={`pub-studio${showPreview ? " with-preview" : ""}`}>
-        <form onSubmit={(event) => void handleSubmit(event)} style={{ display: "grid", gap: 20 }}>
+        <form
+          onSubmit={(event) => void handleSubmit(event)}
+          style={{ display: "grid", gap: 20 }}
+          dir={langMode === "ar" ? "rtl" : "ltr"}
+        >
           {/* EN-TÊTE : TITRE & CLASSEMENT MÉDIA */}
           <section className="pub-zone">
             <div className="pub-zone-header">
@@ -612,6 +611,40 @@ export default function ArticlePublisher({
                 required
               />
             </label>
+
+            <div
+              style={{
+                marginTop: 14,
+                padding: 14,
+                borderRadius: 12,
+                background: "#F8FAFC",
+                border: "1px solid #E2E8F0",
+              }}
+            >
+              <div style={{ fontSize: 12, fontWeight: 800, color: "#062A4E", marginBottom: 8 }}>
+                🌐 Modèle de publication linguistique
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                <button
+                  type="button"
+                  className={`pill-btn${langMode === "fr" ? " active" : ""}`}
+                  onClick={() => setLangMode("fr")}
+                >
+                  Modèle Français
+                </button>
+                <button
+                  type="button"
+                  className={`pill-btn${langMode === "ar" ? " active" : ""}`}
+                  onClick={() => setLangMode("ar")}
+                >
+                  Modèle Arabe (العربية)
+                </button>
+              </div>
+              <p style={{ fontSize: 11.5, color: "#64748B", marginTop: 8, lineHeight: 1.55 }}>
+                Le modèle Arabe aligne les champs de publication à droite (RTL) pour une saisie
+                naturelle du texte arabe (titre, chapeau, détails écrits, signature).
+              </p>
+            </div>
 
             <div className="form-2col" style={{ marginTop: 6 }}>
               <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155" }}>
@@ -920,11 +953,12 @@ export default function ArticlePublisher({
           <section className="pub-zone">
             <div className="pub-zone-header">
               <div>
-                <span className="pub-step-badge">📝 2. Place du chapeau (Obligatoire *)</span>
-                <h3 className="pub-zone-title">Chapeau / Résumé d&apos;accroche de l&apos;article *</h3>
+                <span className="pub-step-badge">📝 2. Espace de publication — Chapeau / Accroche (Optionnel)</span>
+                <h3 className="pub-zone-title">Espace du chapeau ou de l&apos;accroche (laissez vide si votre publication n&apos;a pas besoin de chapeau)</h3>
                 <p className="pub-zone-desc">
-                  1 à 3 phrases résumant l&apos;essentiel de l&apos;information (affiché sous le
-                  titre à la Une, sur les cartes d&apos;articles et en tête de lecture).
+                  Espace indépendant réservé à la phrase d&apos;accroche ou au résumé éditorial.
+                  Ce champ est optionnel : vous pouvez publier directement avec votre titre, votre
+                  photo et vos détails écrits.
                 </p>
               </div>
             </div>
@@ -935,10 +969,9 @@ export default function ArticlePublisher({
               value={subtitle}
               onChange={(event) => setSubtitle(event.target.value)}
               placeholder="Rédigez ici le chapeau de l'article…"
-              required
             />
             <div className="pub-counter-row">
-              <span>Accroche principale visible avant l&apos;ouverture de l&apos;article.</span>
+              <span>Espace dédié au chapeau ou à l&apos;accroche (non obligatoire pour publier).</span>
               <span>{subtitle.trim().length} caractères</span>
             </div>
           </section>
