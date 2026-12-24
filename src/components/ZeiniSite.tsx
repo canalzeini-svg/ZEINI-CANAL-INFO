@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AudioEmbedPlayer, VideoEmbedPlayer } from "@/components/MediaEmbed";
+import { SocialIcon, SOCIAL_NETWORKS } from "@/components/SocialIcons";
 import RedactionForm from "@/components/RedactionForm";
 import ZeiniLogo from "@/components/ZeiniLogo";
 import {
@@ -68,6 +69,22 @@ export default function ZeiniSite({
     types.forEach((type) => map.set(type.id, type));
     return map;
   }, [types]);
+  const rubricColor = useCallback((rubric: string) => {
+    const r = (rubric || "").toLowerCase();
+    if (r.includes("une") || r.includes("flash")) return "#DC2626";
+    if (r.includes("locale") || r.includes("local")) return "#059669";
+    if (r.includes("régionale") || r.includes("regionale")) return "#2563EB";
+    if (r.includes("nationale")) return "#7C3AED";
+    if (r.includes("internationale")) return "#DC2626";
+    if (r.includes("société") || r.includes("societe") || r.includes("social")) return "#059669";
+    if (r.includes("politique")) return "#7C3AED";
+    if (r.includes("économie") || r.includes("economie") || r.includes("eau")) return "#0D9488";
+    if (r.includes("éducation") || r.includes("education")) return "#2563EB";
+    if (r.includes("culture") || r.includes("tifinagh")) return "#DB2777";
+    if (r.includes("sécurité") || r.includes("securite")) return "#B91C1C";
+    if (r.includes("environnement") || r.includes("développement") || r.includes("developpement")) return "#65A30D";
+    return "#062A4E";
+  }, []);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [radioOn, setRadioOn] = useState(radioOnAir);
@@ -75,6 +92,11 @@ export default function ZeiniSite({
   const [subscriberCount, setSubscriberCount] = useState(initialSubscribers);
   const [typeFilter, setTypeFilter] = useState<number | null>(null);
   const [lang, setLang] = useState<Lang>("FR");
+  const publicDir = useSyncExternalStore(
+    () => () => {},
+    () => (lang === "AR" ? "rtl" : "ltr"),
+    () => "ltr",
+  );
   const [rubric, setRubric] = useState("Tout");
   const [onlyFavs, setOnlyFavs] = useState(false);
   const [query, setQuery] = useState("");
@@ -152,6 +174,7 @@ export default function ZeiniSite({
       cancelled = true;
     };
   }, []);
+
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -672,7 +695,7 @@ export default function ZeiniSite({
 
       <a href="#actualites" className="skip-link">Aller directement aux articles</a>
 
-      <main id="top">
+      <main id="top" dir={publicDir}>
         {/* SECTION 1: DIRECT TV & FIL CONTINU */}
         <section id="direct-une" className="hero-section">
           <div className="container hero-grid">
@@ -956,7 +979,10 @@ export default function ZeiniSite({
                             : undefined
                       }
                     />
-                    <span className="badge-une">
+                    <span
+                      className="badge-une"
+                      style={{ background: rubricColor(lead.rubric) }}
+                    >
                       À LA UNE • {lead.rubric}
                       {lead.typeId != null && typeById.get(lead.typeId)
                         ? ` • ${typeById.get(lead.typeId)!.icon} ${typeById.get(lead.typeId)!.name}`
@@ -974,8 +1000,23 @@ export default function ZeiniSite({
                       <p className="lead-sub">{lead.subtitle}</p>
                     </div>
                     <div className="lead-foot">
-                      <span>{lead.author}</span>
-                      <span className="read-link">Lire le dossier ↗</span>
+                      <span style={{ color: "#334155", fontWeight: 700 }}>
+                        {lead.author}
+                      </span>
+                      <span
+                        className="read-link"
+                        style={{
+                          background: rubricColor(lead.rubric),
+                          color: "#FFFFFF",
+                          padding: "7px 14px",
+                          borderRadius: 8,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 6,
+                        }}
+                      >
+                        LIRE LA SUITE →
+                      </span>
                     </div>
                   </div>
                 </Link>
@@ -1009,7 +1050,10 @@ export default function ZeiniSite({
                                     : undefined
                                 }
                               />
-                              <span className="art-rubric">
+                              <span
+                                className="art-rubric"
+                                style={{ background: rubricColor(article.rubric) }}
+                              >
                                 {article.rubric}
                                 {article.typeId != null && typeById.get(article.typeId)
                                   ? ` • ${typeById.get(article.typeId)!.icon} ${typeById.get(article.typeId)!.name}`
@@ -1035,11 +1079,25 @@ export default function ZeiniSite({
                               <p className="art-sub">{article.subtitle}</p>
                             </div>
                           </div>
-                          <div className="art-footer">
-                            <span>
-                              {article.readTime} · {formatNumber(article.views)} lectures
+                          <div className="art-footer" style={{ padding: "10px 14px" }}>
+                            <span style={{ color: "#64748B" }}>
+                              {formatNumber(article.views)} vues
                             </span>
-                            <span className="read-link">Lire l’article ↗</span>
+                            <span
+                              className="read-link"
+                              style={{
+                                background: rubricColor(article.rubric),
+                                color: "#FFFFFF",
+                                padding: "6px 12px",
+                                borderRadius: 7,
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: 5,
+                                fontSize: 11,
+                              }}
+                            >
+                              LIRE LA SUITE →
+                            </span>
                           </div>
                         </Link>
                       );
@@ -1321,37 +1379,32 @@ export default function ZeiniSite({
               </p>
               {Object.values(socialLinks).some(Boolean) && (
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-                  {(
-                    [
-                      ["facebook", "Facebook"],
-                      ["youtube", "YouTube"],
-                      ["tiktok", "TikTok"],
-                      ["instagram", "Instagram"],
-                      ["x", "X"],
-                      ["telegram", "Telegram"],
-                      ["whatsapp", "WhatsApp"],
-                    ] as const
-                  ).map(([key, label]) =>
-                    socialLinks[key] ? (
+                  {SOCIAL_NETWORKS.map(({ key, label, url }) => {
+                    const href = String(socialLinks[key] ?? "").trim();
+                    if (!href) return null;
+                    return (
                       <a
                         key={key}
-                        href={socialLinks[key]}
+                        href={href.startsWith("http") ? href : `${url}${href}`}
                         target="_blank"
                         rel="noopener noreferrer"
+                        aria-label={`${label} — ${href}`}
+                        title={label}
                         style={{
-                          padding: "5px 10px",
-                          borderRadius: 8,
-                          background: "rgba(255,255,255,0.1)",
-                          color: "#7DD3FC",
-                          fontSize: 11.5,
-                          fontWeight: 700,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          width: 34,
+                          height: 34,
+                          borderRadius: 10,
+                          background: "rgba(255,255,255,0.12)",
                           textDecoration: "none",
                         }}
                       >
-                        {label} ↗
+                        <SocialIcon network={key} size={20} />
                       </a>
-                    ) : null,
-                  )}
+                    );
+                  })}
                 </div>
               )}
             </div>

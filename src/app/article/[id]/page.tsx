@@ -15,9 +15,44 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { id } = await params;
   const article = await getArticle(id);
   if (!article) return { title: "Article introuvable — ZEINI CANAL INFO" };
+
+  const base = process.env.NEXT_PUBLIC_SITE_URL || "https://zeini-canal-info.vercel.app";
+  const url = `${base}/article/${article.id}`;
+  const title = `${article.title} — ZEINI CANAL INFO`;
+  const description = article.subtitle || article.content[0]?.slice(0, 160) || "Actualité publiée sur ZEINI CANAL INFO";
+
   return {
-    title: `${article.title} — ZEINI CANAL INFO`,
-    description: article.subtitle,
+    title,
+    description,
+    openGraph: {
+      type: "article",
+      url,
+      title,
+      description,
+      siteName: "ZEINI CANAL INFO",
+      images: article.image
+        ? [
+            {
+              url: article.image,
+              width: 1200,
+              height: 630,
+              alt: article.title,
+            },
+          ]
+        : undefined,
+      videos: article.videoUrl
+        ? [{ url: article.videoUrl, type: "video/mp4" }]
+        : undefined,
+      audio: article.audioUrl
+        ? [{ url: article.audioUrl, type: "audio/mpeg" }]
+        : undefined,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: article.image ? [article.image] : undefined,
+    },
   };
 }
 

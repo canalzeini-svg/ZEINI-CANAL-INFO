@@ -43,6 +43,7 @@ export type SocialLinks = {
   x?: string;
   telegram?: string;
   whatsapp?: string;
+  linkedin?: string;
 };
 
 export type RadioConfig = {
